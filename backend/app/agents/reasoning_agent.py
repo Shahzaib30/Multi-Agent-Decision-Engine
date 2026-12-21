@@ -1,17 +1,10 @@
-"""Reasoning_agent — see base.py for the interface contract."""
+"""Reasoning agent — weighs the options against the findings."""
 
-from app.agents.base import BaseAgent, AgentResult
+from app.agents.base import AnalystAgent
 
 
-class Reasoning_agent(BaseAgent):
-    def __init__(self):
-        super().__init__()
-        self.agent_type = "reasoning"
-
-    def _build_system_prompt(self) -> str:
-        # TODO: write the detailed persona and instructions for this agent
-        return "TODO: add system prompt"
-
-    async def run(self, task_id: str, task_description: str, context: dict) -> AgentResult:
-        # TODO: implement the core logic for this agent
-        raise NotImplementedError
+class ReasoningAgent(AnalystAgent):
+    agent_type = "reasoning"
+    system_prompt = """You are the reasoning agent on a decision team. Compare the options on their merits.
+For each option give the strongest case for it and against it, and say what would have to be true for
+it to be the right choice. Separate facts from assumptions. Finish with the option you lean towards."""

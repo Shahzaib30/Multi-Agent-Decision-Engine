@@ -1,0 +1,88 @@
+"""LLM wrapper — every model call in MADE goes through LLM.structured()."""
+
+import json
+from functools import lru_cache
+from typing import Any, Protocol
+
+from langchain.chat_models import init_chat_model
+from langchain_core.messages import AIMessage, BaseMessage, HumanMessage, SystemMessage
+from pydantic import BaseModel, ValidationError
+
+from app.config import get_settings
+
+
+class LLMOutputError(Exception):
+    """The model did not return valid JSON for the requested schema, even after a retry."""
+
+
+class LLMResult[T: BaseModel](BaseModel):
+    value: T
+    tokens: int
+
+
+class StructuredLLM(Protocol):
+    """What agents depend on. Tests pass a fake with the same method."""
+
+    async def structured[T: BaseModel](
+        self, schema: type[T], system: str, user: str
+    ) -> LLMResult[T]: ...
+
+
+class LLM:
+    def __init__(self, model: Any):
+        self._model = model
+
+    async def structured[T: BaseModel](
+        self, schema: type[T], system: str, user: str
+    ) -> LLMResult[T]:
+        """Ask for JSON matching `schema`. A bad reply is sent back once with the error."""
+        messages: list[BaseMessage] = [
+            SystemMessage(
+                f"{system}\n\nReply with one JSON object that matches this JSON schema, "
+                f"and nothing else:\n{json.dumps(schema.model_json_schema())}"
+            ),
+            HumanMessage(user),
+        ]
+        tokens = 0
+        error: Exception | None = None
+        for _ in range(2):
+            reply = await self._model.ainvoke(messages)
+            tokens += (reply.usage_metadata or {}).get("total_tokens", 0)
+            text = reply.text if isinstance(reply.text, str) else reply.text()
+            try:
+                value = schema.model_validate_json(_extract_json(text))
+                return LLMResult(value=value, tokens=tokens)
+            except ValidationError as exc:
+                error = exc
+                messages += [
+                    AIMessage(text),
+                    HumanMessage(f"That reply was not valid: {exc}\nSend the corrected JSON only."),
+                ]
+        raise LLMOutputError(f"No valid {schema.__name__} from the model: {error}")
+
+
+def _extract_json(text: str) -> str:
+    """Drop anything around the outermost braces, such as a markdown code fence."""
+    start, end = text.find("{"), text.rfind("}")
+    return text[start : end + 1] if start != -1 and end > start else text
+
+
+@lru_cache
+def get_llm() -> LLM:
+    settings = get_settings()
+    api_key = getattr(settings, f"{settings.llm_provider}_api_key", "")
+    if not api_key:
+        raise RuntimeError(
+            f"{settings.llm_provider.upper()}_API_KEY is not set. Add it to .env in the project root."
+        )
+    model = init_chat_model(
+        settings.llm_model,
+        model_provider=settings.llm_provider,
+        api_key=api_key,
+        temperature=settings.llm_temperature,
+        max_tokens=settings.llm_max_tokens,
+        timeout=120,
+    )
+    if settings.llm_provider == "deepseek":
+        model = model.bind(response_format={"type": "json_object"})
+    return LLM(model)

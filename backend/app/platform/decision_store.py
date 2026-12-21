@@ -1,12 +1,148 @@
 """
-Decision Store — PostgreSQL persistence for every completed decision.
-Full audit trail: problem → task plan → agent results → debate → vote → final decision.
+Decision Store — PostgreSQL persistence for every decision.
+Full audit trail: problem → task plan → agent results → debate → vote → final decision → outcome.
 """
 
-# TODO: implement using SQLAlchemy async ORM
-# Models: Decision, AgentResult, DebateRound, Vote  (see app/db/models.py)
-# Key methods:
-#   - save(state: DecisionState) -> Decision
-#   - get(trace_id: str) -> Decision | None
-#   - list(limit, offset) -> list[Decision]
-#   - record_outcome(trace_id, outcome) -> None  (closes the feedback loop)
+from sqlalchemy import func, select, update
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
+from sqlalchemy.orm import selectinload
+
+from app.db.models import AgentResultRow, Decision, HumanGateReview, TaskExecution, utcnow
+from app.orchestration.graph.state import DecisionState
+
+FINISHED = {"completed", "rejected"}
+
+
+class DecisionStore:
+    def __init__(self, sessions: async_sessionmaker[AsyncSession]):
+        self._sessions = sessions
+
+    async def create(self, trace_id: str, problem: str, context: dict) -> None:
+        async with self._sessions.begin() as db:
+            db.add(Decision(id=trace_id, problem=problem, context=context, status="processing"))
+
+    async def get(self, trace_id: str) -> Decision | None:
+        async with self._sessions() as db:
+            return await _load(db, trace_id)
+
+    async def page(self, limit: int, offset: int) -> tuple[list[Decision], int]:
+        async with self._sessions() as db:
+            rows = await db.scalars(
+                select(Decision).order_by(Decision.created_at.desc()).limit(limit).offset(offset)
+            )
+            total = await db.scalar(select(func.count()).select_from(Decision))
+            return list(rows), total or 0
+
+    async def unfinished_ids(self) -> list[str]:
+        async with self._sessions() as db:
+            return list(await db.scalars(select(Decision.id).where(Decision.status == "processing")))
+
+    async def save(self, state: DecisionState, status: str, seconds: float) -> None:
+        """Write the graph state. After a re-plan this replaces the earlier attempt's rows."""
+        async with self._sessions.begin() as db:
+            d = await _load(db, state["trace_id"])
+            if d is None:
+                raise LookupError(f"Decision {state['trace_id']} does not exist")
+            d.status = status
+            d.task_plan = state["task_plan"]
+            d.debate_transcript = state["debate_transcript"]
+            d.vote_tally = state["vote_tally"]
+            d.final_decision = state["final_decision"]
+            d.reasoning_chain = state["reasoning_chain"]
+            d.confidence_score = state["confidence_score"]
+            d.risk_score = state["risk_score"]
+            d.human_approved = state["human_approved"]
+            d.total_tokens_used = state["tokens_used"]
+            d.total_duration_seconds = round((d.total_duration_seconds or 0) + seconds, 2)
+            d.completed_at = utcnow() if status in FINISHED else None
+
+            results = {r["task_id"]: r for r in state["agent_results"]}
+            d.agent_results = [_result_row(r) for r in results.values()]
+            d.task_executions = [
+                TaskExecution(
+                    task_id=t["task_id"],
+                    description=t["description"],
+                    assigned_agent=t["type"],
+                    task_type=t["type"],
+                    depends_on=t["depends_on"],
+                    status="failed" if results[t["task_id"]]["error"] else "completed",
+                )
+                for t in state["task_plan"]
+            ]
+
+    async def fail(self, trace_id: str, message: str) -> None:
+        async with self._sessions.begin() as db:
+            await db.execute(
+                update(Decision)
+                .where(Decision.id == trace_id)
+                .values(status="failed", error_message=message, completed_at=utcnow())
+            )
+
+    async def open_review(self, trace_id: str, reasons: list[str], state: DecisionState) -> None:
+        async with self._sessions.begin() as db:
+            db.add(
+                HumanGateReview(
+                    decision_id=trace_id,
+                    triggered_by="; ".join(reasons),
+                    # The column is NOT NULL; a missing score counts as maximum risk
+                    risk_score_at_trigger=10.0 if state["risk_score"] is None else state["risk_score"],
+                    confidence_at_trigger=state["confidence_score"],
+                    decisions_summary={"decision": state["final_decision"]},
+                )
+            )
+
+    async def claim_review(self, trace_id: str, approved: bool, notes: str, reviewer: str) -> bool:
+        """Record the answer. False if the decision is not waiting, so two answers cannot both win."""
+        async with self._sessions.begin() as db:
+            claimed = await db.execute(
+                update(Decision)
+                .where(Decision.id == trace_id, Decision.status == "awaiting_human")
+                .values(status="processing")
+            )
+            if claimed.rowcount != 1:
+                return False
+            await db.execute(
+                update(HumanGateReview)
+                .where(HumanGateReview.decision_id == trace_id, HumanGateReview.outcome.is_(None))
+                .values(
+                    outcome="approved" if approved else "rejected",
+                    reviewer_id=reviewer,
+                    review_notes=notes,
+                    reviewed_at=utcnow(),
+                )
+            )
+            return True
+
+    async def record_outcome(self, trace_id: str, outcome: str) -> bool:
+        async with self._sessions.begin() as db:
+            result = await db.execute(
+                update(Decision).where(Decision.id == trace_id).values(real_world_outcome=outcome)
+            )
+            return result.rowcount == 1
+
+
+async def _load(db: AsyncSession, trace_id: str) -> Decision | None:
+    return await db.scalar(
+        select(Decision)
+        .where(Decision.id == trace_id)
+        .options(
+            selectinload(Decision.agent_results),
+            selectinload(Decision.task_executions),
+            selectinload(Decision.human_gate_reviews),
+        )
+    )
+
+
+def _result_row(r: dict) -> AgentResultRow:
+    return AgentResultRow(
+        agent_type=r["agent_type"],
+        task_id=r["task_id"],
+        output=r["output"],
+        confidence=r["confidence"],
+        sources=r["sources"],
+        reasoning_steps=r["reasoning_steps"],
+        tool_calls=r["tool_calls"],
+        token_used=r["tokens_used"],
+        duration_seconds=r["duration_seconds"],
+        error=r["error"],
+    )

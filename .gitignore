@@ -12,6 +12,7 @@ htmlcov/
 
 # Env
 .env
+/env
 .env.local
 .env.*.local
 
@@ -20,6 +21,8 @@ node_modules/
 .next/
 out/
 .turbo/
+*.tsbuildinfo
+next-env.d.ts
 
 # DB / storage
 *.db
@@ -35,3 +38,4 @@ Thumbs.db
 .idea/
 .vscode/
 *.swp
+.obsidian/

@@ -1,31 +1,26 @@
 """
-Human Approval Gate — pauses the decision and notifies a human via Slack.
-The orchestrator polls for the response (approve/reject) on a Redis key.
-Timeout: configured via HUMAN_GATE_TIMEOUT_SECONDS.
+Human gate notifications. The pause itself is a LangGraph interrupt (see graph/nodes.py);
+a reviewer answers with POST /api/v1/decisions/{trace_id}/review.
 """
 
+import logging
+
 import httpx
+
 from app.config import get_settings
 
+log = logging.getLogger(__name__)
 
-class HumanApprovalGate:
-    async def request_approval(self, trace_id: str, summary: str) -> bool | None:
-        """
-        Returns:
-          True   — human approved
-          False  — human rejected
-          None   — timed out
-        """
-        settings = get_settings()
-        if settings.slack_webhook_url:
-            await self._notify_slack(trace_id, summary)
-        # TODO: poll Redis key f"approval:{trace_id}" until response or timeout
-        raise NotImplementedError
 
-    async def _notify_slack(self, trace_id: str, summary: str) -> None:
-        settings = get_settings()
-        payload = {
-            "text": f":robot_face: *MADE Human Gate*\nTrace: `{trace_id}`\n\n{summary}\n\nReply via API: `POST /api/v1/decisions/{trace_id}/approve`"
-        }
-        async with httpx.AsyncClient() as client:
-            await client.post(settings.slack_webhook_url, json=payload)
+async def notify_reviewers(trace_id: str, decision: str, reasons: list[str]) -> None:
+    """Post to Slack when a webhook is configured. A failed post never fails the decision."""
+    url = get_settings().slack_webhook_url
+    if not url:
+        return
+    lines = "\n".join(f"• {r}" for r in reasons)
+    text = f"*MADE needs a review* `{trace_id}`\n{lines}\n\n{decision}"
+    try:
+        async with httpx.AsyncClient(timeout=10) as client:
+            (await client.post(url, json={"text": text})).raise_for_status()
+    except httpx.HTTPError as exc:
+        log.warning("Slack notification for %s failed: %s", trace_id, exc)

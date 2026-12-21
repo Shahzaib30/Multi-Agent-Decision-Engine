@@ -1,17 +1,32 @@
-"""Synthesizer_agent — see base.py for the interface contract."""
+"""Synthesizer — turns the vote result into a decision a person can act on."""
 
-from app.agents.base import BaseAgent, AgentResult
+from pydantic import BaseModel, Field
+
+from app.agents.base import AgentResult, format_findings
+from app.llm import LLMResult, StructuredLLM
 
 
-class Synthesizer_agent(BaseAgent):
-    def __init__(self):
-        super().__init__()
-        self.agent_type = "synthesizer"
+class Synthesis(BaseModel):
+    decision: str = Field(min_length=1, description="The recommendation and why, in 1-3 paragraphs")
+    reasoning_chain: list[str] = Field(min_length=1, description="Key steps from evidence to decision")
 
-    def _build_system_prompt(self) -> str:
-        # TODO: write the detailed persona and instructions for this agent
-        return "TODO: add system prompt"
 
-    async def run(self, task_id: str, task_description: str, context: dict) -> AgentResult:
-        # TODO: implement the core logic for this agent
-        raise NotImplementedError
+class SynthesizerAgent:
+    agent_type = "synthesizer"
+    system_prompt = """You are the synthesizer agent on a decision team. The team has debated and voted.
+Write the final recommendation for the option that won. Do not change the winner. Cover why it won,
+the strongest objection that was raised and how to handle it, and the first concrete next step.
+Write plain prose without Markdown."""
+
+    def __init__(self, llm: StructuredLLM):
+        self._llm = llm
+
+    async def write(
+        self, problem: str, winner: str, results: list[AgentResult], debate: str
+    ) -> LLMResult[Synthesis]:
+        findings = format_findings([r.model_dump() for r in results])
+        user = (
+            f"Decision problem: {problem}\n\nWinning option: {winner}\n\n"
+            f"Findings:\n{findings}\n\nDebate:\n{debate}"
+        )
+        return await self._llm.structured(Synthesis, self.system_prompt, user)

@@ -1,0 +1,99 @@
+"""
+Consensus Engine — debate, then vote. If the vote is too close:
+  1. one extra debate round on the two leading options, then a second vote
+  2. if it is still close, the outcome is marked for a human to settle
+"""
+
+import asyncio
+from enum import StrEnum
+from typing import Literal
+
+from pydantic import BaseModel, Field, create_model
+
+from app.agents.base import AgentResult, format_findings
+from app.consensus.debate_protocol import DEBATERS, DebateProtocol, DebateTranscript, Emit, silent
+from app.consensus.voting_mechanism import VoteBallot, VoteTally, VotingMechanism
+from app.llm import LLMOutputError, StructuredLLM
+
+
+class Resolution(StrEnum):
+    DECISIVE = "decisive"
+    TIEBREAK = "tiebreak_round"
+    ESCALATED = "escalated"
+
+
+class ConsensusOutcome(BaseModel):
+    transcript: DebateTranscript
+    ballots: list[VoteBallot]
+    tally: VoteTally
+    resolution: Resolution
+    tokens: int
+
+
+class ConsensusEngine:
+    def __init__(self, llm: StructuredLLM, voting: VotingMechanism | None = None):
+        self._llm = llm
+        self._debate = DebateProtocol(llm)
+        self._voting = voting or VotingMechanism()
+
+    async def run(
+        self, problem: str, options: list[str], evidence: list[AgentResult], emit: Emit = silent
+    ) -> ConsensusOutcome:
+        transcript = await self._debate.run(problem, options, evidence, emit)
+        ballots, vote_tokens = await self._vote(problem, options, evidence, transcript, emit)
+        tally = self._voting.tally(ballots)
+        resolution = Resolution.DECISIVE
+
+        if not tally.is_decisive:
+            leaders = sorted(tally.scores, key=lambda o: tally.scores[o], reverse=True)[:2]
+            focus = f"The vote was too close to call. Focus only on '{leaders[0]}' versus '{leaders[1]}'."
+            await self._debate.play_round(transcript, problem, options, evidence, emit, focus)
+            ballots, more = await self._vote(problem, options, evidence, transcript, emit)
+            vote_tokens += more
+            tally = self._voting.tally(ballots)
+            resolution = Resolution.TIEBREAK if tally.is_decisive else Resolution.ESCALATED
+
+        return ConsensusOutcome(
+            transcript=transcript,
+            ballots=ballots,
+            tally=tally,
+            resolution=resolution,
+            tokens=transcript.tokens + vote_tokens,
+        )
+
+    async def _vote(
+        self,
+        problem: str,
+        options: list[str],
+        evidence: list[AgentResult],
+        transcript: DebateTranscript,
+        emit: Emit,
+    ) -> tuple[list[VoteBallot], int]:
+        schema = create_model(
+            "Ballot",
+            ranked_options=(
+                list[Literal[tuple(options)]],   # type: ignore[misc]
+                Field(min_length=1, description="Every option, best first"),
+            ),
+            confidence=(float, Field(ge=0, le=1, description="How sure you are of your first choice")),
+        )
+        prompt = (
+            f"The debate is over. Rank every option from best to worst.\n\nDecision problem: {problem}\n\n"
+            f"Options: {', '.join(options)}\n\n"
+            f"Findings:\n{format_findings([r.model_dump() for r in evidence])}\n\n"
+            f"Debate:\n{transcript.as_text()}"
+        )
+
+        async def cast(agent: str) -> tuple[VoteBallot, int] | None:
+            try:
+                reply = await self._llm.structured(schema, DEBATERS[agent], prompt)
+            except LLMOutputError:
+                return None
+            fields = reply.value.model_dump()
+            ranking = list(dict.fromkeys(fields["ranked_options"] + options))   # dedupe, then fill gaps
+            ballot = VoteBallot(agent_type=agent, ranked_options=ranking, confidence=fields["confidence"])
+            emit("vote_cast", agent, ballot.model_dump())
+            return ballot, reply.tokens
+
+        cast_votes = [v for v in await asyncio.gather(*map(cast, DEBATERS)) if v]
+        return [ballot for ballot, _ in cast_votes], sum(tokens for _, tokens in cast_votes)

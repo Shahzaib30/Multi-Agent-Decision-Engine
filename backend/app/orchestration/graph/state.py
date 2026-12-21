@@ -1,32 +1,65 @@
 """LangGraph state definition — the single source of truth flowing through the graph."""
 
+import operator
 from typing import Annotated, TypedDict
-from langgraph.graph.message import add_messages
 
 
 class DecisionState(TypedDict):
     """
-    Immutable snapshot passed between every node in the LangGraph.
-    LangGraph merges partial updates — never mutate in place.
+    Nodes return partial updates and LangGraph merges them — never mutate in place.
+    Everything here is plain JSON data so checkpoints can be stored in Postgres.
     """
+
     trace_id: str
     problem: str
     context: dict
+    require_human_approval: bool
 
-    # Set by TaskDecomposer
-    task_plan: list[dict]       # list of {task_id, type, description, depends_on}
+    # decompose
+    options: list[str]
+    task_plan: list[dict]
 
-    # Filled in as agents complete their tasks
-    agent_results: Annotated[list[dict], add_messages]
+    # run_agents. A re-plan replaces the old results, so there is no append reducer.
+    agent_results: list[dict]
+    risk_score: float | None    # highest score from any risk task; None if none succeeded
 
-    # Set by ConsensusEngine
+    # consensus
     debate_transcript: list[dict]
-    vote_tally: dict
-    final_decision: str
+    vote_tally: dict            # VoteTally fields plus options, ballots and resolution
     confidence_score: float
+
+    # synthesize
+    final_decision: str
     reasoning_chain: list[str]
 
-    # Set by Platform layer
-    risk_score: float
+    # human_gate
     human_approved: bool | None
-    error: str | None
+    reviewer_notes: list[str]   # one per rejection
+
+    tokens_used: Annotated[int, operator.add]
+
+
+def initial_state(
+    trace_id: str,
+    problem: str,
+    context: dict | None = None,
+    require_human_approval: bool = False,
+) -> DecisionState:
+    return DecisionState(
+        trace_id=trace_id,
+        problem=problem,
+        context=context or {},
+        require_human_approval=require_human_approval,
+        options=[],
+        task_plan=[],
+        agent_results=[],
+        risk_score=None,
+        debate_transcript=[],
+        vote_tally={},
+        confidence_score=0.0,
+        final_decision="",
+        reasoning_chain=[],
+        human_approved=None,
+        reviewer_notes=[],
+        tokens_used=0,
+    )

@@ -1,31 +1,82 @@
-// Shared TypeScript types — keep in sync with backend Pydantic models
+// Shared TypeScript types — keep in sync with backend/app/api/v1/decisions.py
 
-export type DecisionStatus = "processing" | "completed" | "failed" | "awaiting_human";
+export type DecisionStatus = "processing" | "awaiting_human" | "completed" | "rejected" | "failed";
+export type AgentType = "research" | "reasoning" | "risk" | "critic";
 
-export interface DecisionRequest {
+export interface DecisionSummary {
+  id: string;
   problem: string;
-  context?: Record<string, unknown>;
-  require_human_approval?: boolean;
+  status: DecisionStatus;
+  confidence_score: number | null;
+  risk_score: number | null;
+  created_at: string;
+  completed_at: string | null;
 }
 
-export interface DecisionResponse {
-  trace_id: string;
-  status: DecisionStatus;
-  message: string;
+export interface Task {
+  task_id: string;
+  type: AgentType;
+  description: string;
+  depends_on: string[];
 }
 
 export interface AgentResult {
-  agent_type: string;
+  agent_type: AgentType;
   task_id: string;
   output: string;
   confidence: number;
   sources: string[];
-  reasoning_steps: string[];
+  error: string | null;
 }
 
-export interface BusEvent {
-  trace_id: string;
-  event_type: string;
-  agent_type: string | null;
-  payload: Record<string, unknown>;
+export interface Argument {
+  agent_type: AgentType;
+  round: number;
+  position: string;
+  argument: string;
+  acknowledged_opposing_point: string | null;
 }
+
+export interface Ballot {
+  agent_type: AgentType;
+  ranked_options: string[];
+  confidence: number;
+}
+
+export interface VoteTally {
+  winner: string;
+  scores: Record<string, number>;
+  options: string[];
+  ballots: Ballot[];
+  resolution: "decisive" | "tiebreak_round" | "escalated";
+}
+
+export interface Review {
+  triggered_by: string;
+  outcome: "approved" | "rejected" | null;
+  reviewer_id: string | null;
+  review_notes: string | null;
+}
+
+export interface DecisionDetail extends DecisionSummary {
+  error_message: string | null;
+  task_plan: Task[];
+  agent_results: AgentResult[];
+  debate_transcript: Argument[];
+  vote_tally: VoteTally | Record<string, never>;
+  final_decision: string | null;
+  reasoning_chain: string[];
+  human_gate_reviews: Review[];
+  total_tokens_used: number | null;
+  total_duration_seconds: number | null;
+  real_world_outcome: string | null;
+}
+
+export type BusEvent =
+  | { event_type: "plan_ready"; payload: { options: string[]; tasks: Task[] } }
+  | { event_type: "agent_started"; payload: { task_id: string } }
+  | { event_type: "agent_completed"; payload: AgentResult }
+  | { event_type: "debate_round"; payload: Argument }
+  | { event_type: "vote_cast"; payload: Ballot }
+  | { event_type: "consensus_reached"; payload: VoteTally }
+  | { event_type: "human_gate_fired" | "decision_stored" | "error"; payload: unknown };

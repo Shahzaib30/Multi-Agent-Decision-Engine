@@ -1,10 +1,11 @@
 """Typed message schemas for the Comms Bus."""
 
-from enum import Enum
+from enum import StrEnum
 from pydantic import BaseModel
 
 
-class EventType(str, Enum):
+class EventType(StrEnum):
+    PLAN_READY       = "plan_ready"
     AGENT_STARTED    = "agent_started"
     AGENT_TOOL_CALL  = "agent_tool_call"
     AGENT_COMPLETED  = "agent_completed"

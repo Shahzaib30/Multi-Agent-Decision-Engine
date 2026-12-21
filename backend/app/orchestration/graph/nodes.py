@@ -1,55 +1,137 @@
 """LangGraph node functions — each node receives DecisionState and returns a partial update."""
 
+import asyncio
+
+from langgraph.config import get_stream_writer
+from langgraph.types import interrupt
+
+from app.agents.base import AgentResult, BaseAgent
+from app.agents.critic_agent import CriticAgent
+from app.agents.reasoning_agent import ReasoningAgent
+from app.agents.research_agent import ResearchAgent, Search
+from app.agents.risk_agent import RiskAgent
+from app.agents.synthesizer_agent import SynthesizerAgent
+from app.communication.schemas import EventType
+from app.consensus.debate_protocol import Emit
+from app.consensus.engine import ConsensusEngine
+from app.llm import StructuredLLM
+from app.orchestration.graph.edges import gate_reasons
 from app.orchestration.graph.state import DecisionState
+from app.orchestration.task_decomposer import SubTask, TaskDecomposer, execution_waves
 
 
-async def decompose_node(state: DecisionState) -> dict:
-    """
-    Node: TaskDecomposer
-    Input:  problem + context
-    Output: task_plan (list of sub-tasks with dependencies)
-    """
-    # TODO: call TaskDecomposer.decompose(state["problem"], state["context"])
-    return {"task_plan": []}
+def _emitter() -> Emit:
+    """Progress events go out on LangGraph's custom stream, tagged by type and agent."""
+    write = get_stream_writer()
+
+    def emit(kind: str, agent: str | None, payload: dict) -> None:
+        write({"event_type": kind, "agent_type": agent, "payload": payload})
+
+    return emit
 
 
-async def route_and_run_agents_node(state: DecisionState) -> dict:
-    """
-    Node: AgentRouter + parallel agent execution
-    Input:  task_plan
-    Output: agent_results (one entry per completed task)
-    Uses:   asyncio.gather() to run independent tasks concurrently
-    """
-    # TODO: call AgentRouter.assign(state["task_plan"])
-    # TODO: asyncio.gather(*[agent.run(task) for agent, task in assignments])
-    return {"agent_results": []}
+class Nodes:
+    def __init__(self, llm: StructuredLLM, search: Search):
+        self._decomposer = TaskDecomposer(llm)
+        self._consensus = ConsensusEngine(llm)
+        self._synthesizer = SynthesizerAgent(llm)
+        self._agents: dict[str, BaseAgent] = {
+            "research": ResearchAgent(llm, search),
+            "reasoning": ReasoningAgent(llm),
+            "risk": RiskAgent(llm),
+            "critic": CriticAgent(llm),
+        }
+
+    async def decompose(self, state: DecisionState) -> dict:
+        """problem + context → options and task_plan"""
+        context = dict(state["context"])
+        if state["reviewer_notes"]:
+            context["reviewer_rejected_last_decision_because"] = state["reviewer_notes"][-1]
+        result = await self._decomposer.decompose(state["problem"], context)
+        plan = result.value.model_dump()
+        _emitter()(EventType.PLAN_READY, None, plan)
+        return {"options": plan["options"], "task_plan": plan["tasks"], "tokens_used": result.tokens}
+
+    async def run_agents(self, state: DecisionState) -> dict:
+        """task_plan → agent_results. Tasks that do not depend on each other run concurrently."""
+        emit = _emitter()
+        done: dict[str, AgentResult] = {}
+
+        async def run_task(task: SubTask) -> None:
+            emit(EventType.AGENT_STARTED, task.type, {"task_id": task.task_id, "task": task.description})
+            context = {
+                "problem": state["problem"],
+                "options": state["options"],
+                "background": state["context"],
+                "findings": [done[dep].model_dump() for dep in task.depends_on],
+            }
+            result = await self._agents[task.type].run(task.task_id, task.description, context)
+            emit(EventType.AGENT_COMPLETED, task.type, result.model_dump())
+            wave_results[task.task_id] = result
+
+        tasks = [SubTask(**t) for t in state["task_plan"]]
+        for wave in execution_waves(tasks):
+            wave_results: dict[str, AgentResult] = {}
+            await asyncio.gather(*map(run_task, wave))
+            done.update(wave_results)
+
+        results = [done[t.task_id] for t in tasks]
+        if all(r.error for r in results):
+            raise RuntimeError(f"Every agent failed. First error: {results[0].error}")
+        risk_scores = [r.risk_score for r in results if r.risk_score is not None]
+        return {
+            "agent_results": [r.model_dump() for r in results],
+            "risk_score": max(risk_scores, default=None),
+            "tokens_used": sum(r.tokens_used for r in results),
+        }
+
+    async def consensus(self, state: DecisionState) -> dict:
+        """agent_results → debate_transcript, vote_tally, confidence_score"""
+        emit = _emitter()
+        outcome = await self._consensus.run(
+            state["problem"], state["options"], _successful(state), emit
+        )
+        tally = {
+            **outcome.tally.model_dump(mode="json"),
+            "options": state["options"],
+            "ballots": [b.model_dump() for b in outcome.ballots],
+            "resolution": outcome.resolution.value,
+        }
+        emit(EventType.CONSENSUS_REACHED, None, tally)
+        return {
+            "debate_transcript": [
+                a.model_dump() for round_ in outcome.transcript.rounds for a in round_
+            ],
+            "vote_tally": tally,
+            "confidence_score": outcome.tally.confidence,
+            "tokens_used": outcome.tokens,
+        }
+
+    async def synthesize(self, state: DecisionState) -> dict:
+        """winning option + evidence → the written decision"""
+        debate = "\n".join(
+            f"[round {a['round']}] {a['agent_type']} for '{a['position']}': {a['argument']}"
+            for a in state["debate_transcript"]
+        )
+        result = await self._synthesizer.write(
+            state["problem"], state["vote_tally"]["winner"], _successful(state), debate
+        )
+        return {
+            "final_decision": result.value.decision,
+            "reasoning_chain": result.value.reasoning_chain,
+            "tokens_used": result.tokens,
+        }
+
+    async def human_gate(self, state: DecisionState) -> dict:
+        """Pause until a reviewer answers. Resumes with {"approved": bool, "notes": str}."""
+        answer = interrupt({"reasons": gate_reasons(state)})
+        if answer["approved"]:
+            return {"human_approved": True}
+        return {
+            "human_approved": False,
+            "reviewer_notes": [*state["reviewer_notes"], answer.get("notes") or "No reason given"],
+        }
 
 
-async def consensus_node(state: DecisionState) -> dict:
-    """
-    Node: ConsensusEngine
-    Input:  agent_results
-    Output: debate_transcript, vote_tally, final_decision, confidence_score
-    """
-    # TODO: call ConsensusEngine.run(state["agent_results"])
-    return {"debate_transcript": [], "vote_tally": {}, "final_decision": "", "confidence_score": 0.0}
-
-
-async def human_gate_node(state: DecisionState) -> dict:
-    """
-    Node: HumanApprovalGate (conditional — only reached if risk is high)
-    Input:  final_decision + confidence_score + risk_score
-    Output: human_approved (True/False/None for timeout)
-    """
-    # TODO: call HumanApprovalGate.request_approval(state)
-    return {"human_approved": None}
-
-
-async def store_decision_node(state: DecisionState) -> dict:
-    """
-    Node: DecisionStore
-    Input:  complete state
-    Output: nothing (side effect: writes to PostgreSQL)
-    """
-    # TODO: call DecisionStore.save(state)
-    return {}
+def _successful(state: DecisionState) -> list[AgentResult]:
+    return [AgentResult(**r) for r in state["agent_results"] if not r["error"]]

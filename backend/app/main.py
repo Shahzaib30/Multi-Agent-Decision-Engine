@@ -1,30 +1,60 @@
 """FastAPI application entry point — Client Layer."""
 
-from contextlib import asynccontextmanager
+from collections.abc import AsyncIterator, Callable
+from contextlib import AbstractAsyncContextManager, asynccontextmanager
+
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from langgraph.checkpoint.postgres.aio import AsyncPostgresSaver
+from psycopg.rows import dict_row
+from psycopg_pool import AsyncConnectionPool
 
-from app.config import get_settings
 from app.api.v1.router import router as v1_router
+from app.communication.message_bus import EventBus
+from app.config import get_settings
+from app.db.session import get_engine, get_session_factory
+from app.llm import get_llm
+from app.orchestration.master_orchestrator import MasterOrchestrator
+from app.platform.decision_store import DecisionStore
+from app.tools.web_search import get_web_search
 
 
 @asynccontextmanager
-async def lifespan(app: FastAPI):
-    """Startup and shutdown events."""
+async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+    """Connect to Postgres, build the orchestrator, and continue any interrupted decisions."""
     settings = get_settings()
-    print(f"[MADE] Starting in {settings.app_env} mode")
-    # TODO: initialise DB pool, Redis connection, ChromaDB client
-    yield
-    # TODO: close connections on shutdown
-    print("[MADE] Shutting down")
+    engine = get_engine()
+    # A pool, so a dropped connection is replaced instead of breaking every later decision
+    pool = AsyncConnectionPool(
+        settings.checkpoint_url,
+        kwargs={"autocommit": True, "prepare_threshold": 0, "row_factory": dict_row},
+        open=False,
+    )
+    async with pool:
+        checkpointer = AsyncPostgresSaver(pool)
+        await checkpointer.setup()
+        orchestrator = MasterOrchestrator(
+            get_llm(),
+            get_web_search(),
+            checkpointer,
+            DecisionStore(get_session_factory(engine)),
+            EventBus(),
+        )
+        app.state.orchestrator = orchestrator
+        await orchestrator.recover()
+        yield
+        await orchestrator.shutdown()
+    await engine.dispose()
 
 
-def create_app() -> FastAPI:
+def create_app(
+    lifespan: Callable[[FastAPI], AbstractAsyncContextManager[None]] = lifespan,
+) -> FastAPI:
     settings = get_settings()
 
     app = FastAPI(
         title="MADE — Multi-Agent Decision Engine",
-        description="Production-grade multi-agent system for complex decision making.",
+        description="AI agents that research, debate and vote on a decision.",
         version="0.1.0",
         lifespan=lifespan,
         docs_url="/docs" if not settings.is_production else None,

@@ -1,27 +1,40 @@
 """Conditional edge functions — control which node runs next."""
 
-from app.orchestration.graph.state import DecisionState
+from langgraph.graph import END
+
 from app.config import get_settings
+from app.consensus.engine import Resolution
+from app.orchestration.graph.state import DecisionState
+
+MAX_REPLANS = 1
 
 
-def should_escalate_to_human(state: DecisionState) -> str:
-    """
-    After the consensus node — decide whether human approval is needed.
-    Returns: "human_gate" | "store_decision"
-    """
+def gate_reasons(state: DecisionState) -> list[str]:
+    """Why a person has to look at this decision. Empty means nobody has to."""
     settings = get_settings()
-    if state.get("risk_score", 0) >= settings.human_gate_risk_threshold:
-        return "human_gate"
-    if state.get("confidence_score", 1.0) < settings.human_gate_confidence_floor:
-        return "human_gate"
-    return "store_decision"
+    reasons = []
+    if state["require_human_approval"]:
+        reasons.append("Approval was requested when the decision was submitted")
+    if state["risk_score"] is None:
+        reasons.append("No risk score: the risk analysis failed")
+    elif state["risk_score"] >= settings.human_gate_risk_threshold:
+        reasons.append(
+            f"Risk score {state['risk_score']} is at or above {settings.human_gate_risk_threshold}"
+        )
+    if state["confidence_score"] < settings.human_gate_confidence_floor:
+        reasons.append(
+            f"Confidence {state['confidence_score']} is below {settings.human_gate_confidence_floor}"
+        )
+    if state["vote_tally"]["resolution"] == Resolution.ESCALATED:
+        reasons.append("The vote stayed too close to call after a tiebreak round")
+    return reasons
+
+
+def after_synthesis(state: DecisionState) -> str:
+    return "human_gate" if gate_reasons(state) else END
 
 
 def after_human_gate(state: DecisionState) -> str:
-    """
-    After human approval — decide next step.
-    Returns: "store_decision" | "decompose" (re-run if rejected)
-    """
-    if state.get("human_approved") is False:
-        return "decompose"   # human rejected — re-plan
-    return "store_decision"
+    """A rejected decision is planned again with the reviewer's notes, at most MAX_REPLANS times."""
+    rejected = state["human_approved"] is False
+    return "decompose" if rejected and len(state["reviewer_notes"]) <= MAX_REPLANS else END

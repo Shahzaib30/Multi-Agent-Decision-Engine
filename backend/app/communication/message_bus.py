@@ -1,30 +1,44 @@
 """
-Comms Bus — Redis Pub/Sub for agent-to-agent messaging and event streaming.
+Event bus — carries live progress from the orchestrator to connected WebSockets.
 
-Two purposes:
-  1. Agent-to-agent: agents publish findings, peers subscribe and respond
-  2. Event streaming: orchestrator publishes state changes → WebSocket picks them up
+In-process on purpose: the API and the orchestrator share one process today. Running several
+API workers would need a shared bus (Redis Pub/Sub) behind these same two methods.
 """
 
-import json
-import redis.asyncio as redis
-from app.config import get_settings
+import asyncio
+from collections import OrderedDict
+from collections.abc import AsyncIterator
+
+from app.communication.schemas import BusEvent, EventType
+
+TERMINAL = {EventType.DECISION_STORED, EventType.ERROR}
+MAX_TRACES = 200   # how many decisions keep their event history in memory
 
 
-class MessageBus:
-    def __init__(self):
-        self.client = redis.from_url(get_settings().redis_url)
+class EventBus:
+    def __init__(self) -> None:
+        self._history: OrderedDict[str, list[BusEvent]] = OrderedDict()
+        self._changed = asyncio.Condition()
 
-    async def publish(self, channel: str, message: dict) -> None:
-        await self.client.publish(channel, json.dumps(message))
+    def has(self, trace_id: str) -> bool:
+        return trace_id in self._history
 
-    async def subscribe(self, channel: str):
-        pubsub = self.client.pubsub()
-        await pubsub.subscribe(channel)
-        return pubsub
+    async def publish(self, event: BusEvent) -> None:
+        async with self._changed:
+            self._history.setdefault(event.trace_id, []).append(event)
+            while len(self._history) > MAX_TRACES:
+                self._history.popitem(last=False)
+            self._changed.notify_all()
 
-    def decision_channel(self, trace_id: str) -> str:
-        return f"decision:{trace_id}"
-
-    def agent_channel(self, agent_type: str) -> str:
-        return f"agent:{agent_type}"
+    async def subscribe(self, trace_id: str) -> AsyncIterator[BusEvent]:
+        """Every event so far, then live ones. Ends when the decision is finished."""
+        sent = 0
+        while True:
+            async with self._changed:
+                await self._changed.wait_for(lambda: len(self._history.get(trace_id, [])) > sent)
+                pending = self._history[trace_id][sent:]
+            for event in pending:
+                yield event
+                sent += 1
+                if event.event_type in TERMINAL:
+                    return

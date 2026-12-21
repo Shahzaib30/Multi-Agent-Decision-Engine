@@ -1,8 +1,12 @@
 """Base agent class — all specialist agents inherit from this."""
 
+import time
 from abc import ABC, abstractmethod
-from pydantic import BaseModel
-from app.config import get_settings
+from typing import Any
+
+from pydantic import BaseModel, Field
+
+from app.llm import LLMOutputError, LLMResult, StructuredLLM
 
 
 class AgentResult(BaseModel):
@@ -10,27 +14,86 @@ class AgentResult(BaseModel):
     task_id: str
     output: str
     confidence: float           # 0.0 – 1.0
+    risk_score: float | None = None   # 0 – 10, set by the risk agent only
     sources: list[str] = []
     reasoning_steps: list[str] = []
     tool_calls: list[dict] = []
+    tokens_used: int = 0
+    duration_seconds: float = 0.0
     error: str | None = None
+
+
+class Finding(BaseModel):
+    """What the LLM returns for a task."""
+
+    output: str = Field(min_length=1, description="The analysis itself, in plain prose")
+    confidence: float = Field(ge=0, le=1, description="How well supported the analysis is")
+    reasoning_steps: list[str] = Field(default=[], description="The steps that led there, in order")
 
 
 class BaseAgent(ABC):
     """
     All agents share this interface.
-    The Orchestrator calls agent.run(task) and gets back an AgentResult.
+    The graph calls agent.run(task) and gets back an AgentResult. A failed LLM call
+    becomes a result with `error` set, so one bad agent does not sink the decision.
     """
 
-    def __init__(self):
-        self.settings = get_settings()
-        self.agent_type: str = "base"
+    agent_type: str
+    system_prompt: str
+
+    def __init__(self, llm: StructuredLLM):
+        self._llm = llm
+
+    async def run(self, task_id: str, task_description: str, context: dict[str, Any]) -> AgentResult:
+        started = time.perf_counter()
+        try:
+            result = await self._execute(task_id, task_description, context)
+        except LLMOutputError as exc:
+            result = AgentResult(
+                agent_type=self.agent_type, task_id=task_id, output="", confidence=0.0, error=str(exc)
+            )
+        result.duration_seconds = round(time.perf_counter() - started, 2)
+        return result
 
     @abstractmethod
-    async def run(self, task_id: str, task_description: str, context: dict) -> AgentResult:
-        """Execute the task and return a structured result."""
-        ...
+    async def _execute(
+        self, task_id: str, task_description: str, context: dict[str, Any]
+    ) -> AgentResult: ...
 
-    def _build_system_prompt(self) -> str:
-        """Override in subclasses to return the agent's persona + instructions."""
-        return "You are a helpful AI assistant."
+    async def _ask[T: Finding](
+        self, schema: type[T], task_description: str, context: dict[str, Any], extra: str = ""
+    ) -> LLMResult[T]:
+        prompt = [
+            f"Decision problem: {context['problem']}",
+            f"Options: {', '.join(context['options'])}",
+        ]
+        if context.get("background"):
+            prompt.append(f"Background: {context['background']}")
+        if context.get("findings"):
+            prompt.append("Findings from earlier tasks:\n" + format_findings(context["findings"]))
+        if extra:
+            prompt.append(extra)
+        prompt.append(f"Your task: {task_description}")
+        return await self._llm.structured(schema, self.system_prompt, "\n\n".join(prompt))
+
+    def _result(self, task_id: str, reply: LLMResult[Any], **extra: Any) -> AgentResult:
+        return AgentResult(
+            agent_type=self.agent_type,
+            task_id=task_id,
+            tokens_used=reply.tokens,
+            **reply.value.model_dump(),
+            **extra,
+        )
+
+
+class AnalystAgent(BaseAgent):
+    """An agent that only thinks: no tools, plain Finding output."""
+
+    async def _execute(
+        self, task_id: str, task_description: str, context: dict[str, Any]
+    ) -> AgentResult:
+        return self._result(task_id, await self._ask(Finding, task_description, context))
+
+
+def format_findings(findings: list[dict]) -> str:
+    return "\n".join(f"- {f['agent_type']}: {f['output']}" for f in findings if f.get("output"))

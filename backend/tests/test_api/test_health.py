@@ -1,9 +1,7 @@
 """Test: health endpoint returns 200."""
 
-import pytest
 
-@pytest.mark.asyncio
-async def test_health(client):
-    resp = await client.get("/api/v1/health")
+def test_health(client):
+    resp = client.get("/api/v1/health")
     assert resp.status_code == 200
     assert resp.json()["status"] == "ok"

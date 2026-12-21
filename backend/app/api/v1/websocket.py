@@ -1,25 +1,31 @@
-"""WebSocket endpoint — streams real-time agent activity to the client."""
+"""WebSocket endpoint — streams agent activity to the client."""
 
 from fastapi import APIRouter, WebSocket, WebSocketDisconnect
+
+from app.communication.schemas import BusEvent, EventType
+from app.orchestration.master_orchestrator import MasterOrchestrator
 
 router = APIRouter()
 
 
 @router.websocket("/ws/{trace_id}")
-async def decision_stream(websocket: WebSocket, trace_id: str):
-    """
-    Client connects here after POSTing to /decisions/.
-    The orchestrator pushes agent events via Redis Pub/Sub;
-    this endpoint forwards them to the connected browser.
-    """
+async def decision_stream(websocket: WebSocket, trace_id: str) -> None:
+    """Replays everything that has happened so far, then streams live until the decision ends."""
+    orchestrator: MasterOrchestrator = websocket.app.state.orchestrator
     await websocket.accept()
     try:
-        # TODO: subscribe to Redis channel f"decision:{trace_id}"
-        # TODO: forward each message as JSON to the WebSocket
-        await websocket.send_json({"event": "connected", "trace_id": trace_id})
-        while True:
-            # placeholder keep-alive
-            data = await websocket.receive_text()
-            await websocket.send_json({"event": "echo", "data": data})
+        if not orchestrator.bus.has(trace_id):
+            # Nothing in memory: an unknown id, or a decision from before the last restart
+            decision = await orchestrator.store.get(trace_id)
+            if decision is None or decision.status not in ("processing", "awaiting_human"):
+                kind = EventType.DECISION_STORED if decision else EventType.ERROR
+                payload = {"status": decision.status} if decision else {"message": "Decision not found"}
+                event = BusEvent(trace_id=trace_id, event_type=kind, payload=payload)
+                await websocket.send_json(event.model_dump(mode="json"))
+                await websocket.close()
+                return
+        async for event in orchestrator.bus.subscribe(trace_id):
+            await websocket.send_json(event.model_dump(mode="json"))
+        await websocket.close()
     except WebSocketDisconnect:
         pass

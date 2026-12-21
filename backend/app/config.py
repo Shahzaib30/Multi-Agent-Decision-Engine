@@ -1,20 +1,27 @@
 """Application configuration — reads from environment variables / .env file."""
 
 from functools import lru_cache
+from pathlib import Path
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
+PROJECT_ROOT = Path(__file__).resolve().parents[2]
+
+
 class Settings(BaseSettings):
-    model_config = SettingsConfigDict(env_file=".env", extra="ignore")
+    # .env lives in the project root, next to .env.example
+    model_config = SettingsConfigDict(env_file=PROJECT_ROOT / ".env", extra="ignore")
 
     # LLM
-    anthropic_api_key: str
-    llm_model: str = "claude-sonnet-4-6"
+    llm_provider: str = "deepseek"   # any langchain init_chat_model provider
+    llm_model: str = "deepseek-flash"
     llm_temperature: float = 0.1
-    llm_max_tokens: int = 4096
+    llm_max_tokens: int = 8192
+    deepseek_api_key: str = ""
+    anthropic_api_key: str = ""
 
     # Database
-    database_url: str = "postgresql+asyncpg://made:made@localhost:5432/made_db"
+    database_url: str = "postgresql+psycopg://made:made@localhost:5432/made_db"
     redis_url: str = "redis://localhost:6379/0"
 
     # Vector DB
@@ -43,6 +50,11 @@ class Settings(BaseSettings):
     app_port: int = 8000
     secret_key: str = "change_this_in_production"
     cors_origins: list[str] = ["http://localhost:3000"]
+
+    @property
+    def checkpoint_url(self) -> str:
+        """The database URL in plain libpq form, for the LangGraph checkpointer."""
+        return self.database_url.replace("+psycopg", "", 1)
 
     @property
     def is_production(self) -> bool:

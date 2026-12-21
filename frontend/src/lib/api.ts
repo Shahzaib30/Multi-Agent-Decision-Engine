@@ -1,23 +1,32 @@
-// API client — thin wrapper over fetch, always includes auth headers
+// API client — thin wrapper over fetch
+import type { DecisionDetail, DecisionSummary } from "@/types";
 
-const BASE = process.env.NEXT_PUBLIC_API_URL;
+const BASE = `${process.env.NEXT_PUBLIC_API_URL}/api/v1/decisions`;
 
-async function request<T>(path: string, options?: RequestInit): Promise<T> {
-  const res = await fetch(`${BASE}${path}`, {
-    headers: { "Content-Type": "application/json", ...options?.headers },
-    ...options,
-  });
-  if (!res.ok) throw new Error(`API error ${res.status}: ${await res.text()}`);
-  return res.json();
+async function request<T>(path: string, body?: object): Promise<T> {
+  let res: Response;
+  try {
+    res = await fetch(BASE + path, body && {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    });
+  } catch {
+    throw new Error("Can't reach the API. Check that the backend is running.");
+  }
+  if (!res.ok) {
+    const detail = (await res.json().catch(() => null))?.detail;
+    throw new Error(typeof detail === "string" ? detail : `The API answered with error ${res.status}.`);
+  }
+  return res.status === 204 ? (undefined as T) : res.json();
 }
 
 export const api = {
-  submitDecision: (body: { problem: string; context?: object }) =>
-    request("/api/v1/decisions/", { method: "POST", body: JSON.stringify(body) }),
-
-  getDecision: (traceId: string) =>
-    request(`/api/v1/decisions/${traceId}`),
-
-  listDecisions: (limit = 20, offset = 0) =>
-    request(`/api/v1/decisions/?limit=${limit}&offset=${offset}`),
+  submit: (problem: string, context: object, requireApproval: boolean) =>
+    request<{ trace_id: string }>("/", { problem, context, require_human_approval: requireApproval }),
+  list: () => request<{ decisions: DecisionSummary[]; total: number }>("/?limit=50"),
+  get: (id: string) => request<DecisionDetail>(`/${id}`),
+  review: (id: string, approved: boolean, notes: string) =>
+    request(`/${id}/review`, { approved, notes }),
+  recordOutcome: (id: string, outcome: string) => request(`/${id}/outcome`, { outcome }),
 };
