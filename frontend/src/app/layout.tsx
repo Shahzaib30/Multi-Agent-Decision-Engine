@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import "@fontsource-variable/schibsted-grotesk";
+import { SignOut } from "@/components/SignOut";
 import "./globals.css";
 
 export const metadata: Metadata = {
@@ -13,7 +14,10 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
     <html lang="en">
       <body>
         <header className="top">
-          <Link href="/">MADE</Link>
+          <div>
+            <Link href="/">MADE</Link>
+            <SignOut />
+          </div>
         </header>
         <main>{children}</main>
       </body>

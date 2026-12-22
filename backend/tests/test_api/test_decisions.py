@@ -101,6 +101,45 @@ def test_a_decision_can_be_submitted_without_debate(make_client):
     assert body["status"] == "completed"
 
 
+def test_a_review_nobody_answers_expires(make_client):
+    from datetime import timedelta
+
+    from app.db.models import utcnow
+
+    client = make_client(scripted_llm(risk_score=9))
+    trace_id = submit(client)
+    assert follow(client, trace_id)[-1]["event_type"] == "human_gate_fired"
+    orchestrator = client.app.state.orchestrator
+
+    assert client.portal.call(orchestrator.expire_reviews) == []  # not overdue yet
+    overdue = utcnow() + timedelta(days=30)
+    assert client.portal.call(orchestrator.expire_reviews, overdue) == [trace_id]
+
+    body = client.get(f"/api/v1/decisions/{trace_id}").json()
+    assert body["status"] == "expired"
+    assert body["human_gate_reviews"][-1]["outcome"] == "expired"
+    late = client.post(f"/api/v1/decisions/{trace_id}/review", json={"approved": True})
+    assert late.status_code == 409
+    assert client.portal.call(orchestrator.expire_reviews, overdue) == []  # only once
+
+
+def test_watchers_are_told_when_a_review_expires(make_client):
+    from datetime import timedelta
+
+    from app.db.models import utcnow
+
+    client = make_client(scripted_llm(risk_score=9))
+    trace_id = submit(client)
+    follow(client, trace_id)
+    orchestrator = client.app.state.orchestrator
+    client.portal.call(orchestrator.expire_reviews, utcnow() + timedelta(days=30))
+    with client.websocket_connect(f"/api/v1/ws/{trace_id}") as ws:
+        last = ws.receive_json()
+        while last["event_type"] != "decision_stored":
+            last = ws.receive_json()
+    assert last["payload"] == {"status": "expired"}
+
+
 def test_unknown_decisions_are_404(client):
     assert client.get("/api/v1/decisions/nope").status_code == 404
     assert client.post("/api/v1/decisions/nope/outcome", json={"outcome": "x"}).status_code == 404

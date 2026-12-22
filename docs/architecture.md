@@ -37,6 +37,14 @@ Progress events are kept in memory per decision and sent over a WebSocket. A cli
 
 Postgres holds decisions, agent results, debate rounds and human reviews. Tests use a SQLite file per test.
 
+## Access, limits and cost
+
+One shared password protects the app (`ACCESS_PASSWORD`). Signing in sets an HttpOnly cookie that holds an expiry time and an HMAC signature made with `SECRET_KEY`, so the server keeps no session table. The decisions API and the WebSocket both check it. Rate limits are sliding windows kept in memory, per client address.
+
+Token use is counted with a context variable. Each graph node runs inside a meter, every model call made during the node adds its input and output tokens under the model's name, and the node returns the total as part of its state update. This also covers calls made in parallel tasks, and it survives a restart because the totals live in the checkpointed state. Prices are a table in `app/usage.py`.
+
+A background task checks once a minute for reviews past their time limit and closes them as expired.
+
 ## Planned, not built
 
-Redis, ChromaDB, Prometheus and Grafana are in `docker-compose.yml` under the `later` profile. Nothing uses them yet. They are for memory of past decisions and for monitoring.
+Redis, ChromaDB, Prometheus and Grafana are in `docker-compose.yml` under the `later` profile. Nothing uses them yet. They are for memory of past decisions and for dashboards. The API already serves totals for Prometheus at `/api/v1/metrics`.

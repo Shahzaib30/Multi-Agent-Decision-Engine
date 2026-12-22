@@ -5,5 +5,6 @@ export const STATUS_LABEL: Record<DecisionStatus, string> = {
   awaiting_human: "Needs your review",
   completed: "Decided",
   rejected: "Rejected by reviewer",
+  expired: "Review ran out of time",
   failed: "Failed",
 };

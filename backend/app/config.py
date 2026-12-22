@@ -6,6 +6,7 @@ from pathlib import Path
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
+DEFAULT_SECRET_KEY = "change_this_in_production"
 
 
 class Settings(BaseSettings):
@@ -47,12 +48,17 @@ class Settings(BaseSettings):
     slack_webhook_url: str = ""
     human_gate_risk_threshold: float = 8.0
     human_gate_confidence_floor: float = 0.60
-    human_gate_timeout_seconds: int = 3600
+    human_gate_timeout_seconds: int = 86400  # an unanswered review expires after this
 
     # App
     app_env: str = "development"
     app_port: int = 8000
-    secret_key: str = "change_this_in_production"
+    secret_key: str = DEFAULT_SECRET_KEY  # signs the session cookie
+    access_password: str = ""  # empty: no sign-in, for local development only
+    session_hours: int = 24
+    decisions_per_hour: int = 20  # per client address
+    login_attempts_per_minute: int = 5
+    metrics_token: str = ""  # lets Prometheus read /metrics when a password is set
     cors_origins: list[str] = ["http://localhost:3000"]
 
     @property

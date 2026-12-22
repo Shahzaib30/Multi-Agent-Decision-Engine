@@ -7,6 +7,7 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from pydantic import BaseModel, ConfigDict, Field, PlainSerializer
 
+from app.api.security import limit_new_decisions
 from app.orchestration.master_orchestrator import MasterOrchestrator
 
 router = APIRouter()
@@ -47,6 +48,7 @@ class DecisionSummary(FromRow):
     status: str
     confidence_score: float | None
     risk_score: float | None
+    cost_usd: float | None  # None when a model's price is not known
     created_at: UtcTime
     completed_at: UtcTime | None
 
@@ -89,6 +91,7 @@ class DecisionDetail(DecisionSummary):
     human_approved: bool | None
     human_gate_reviews: list[ReviewOut]
     total_tokens_used: int | None
+    token_usage: dict | None  # per model: input and output tokens
     total_duration_seconds: float | None
     real_world_outcome: str | None
 
@@ -103,7 +106,12 @@ class OutcomeRequest(BaseModel):
     outcome: str = Field(min_length=1)
 
 
-@router.post("/", response_model=DecisionAccepted, status_code=202)
+@router.post(
+    "/",
+    response_model=DecisionAccepted,
+    status_code=202,
+    dependencies=[Depends(limit_new_decisions)],
+)
 async def create_decision(body: DecisionRequest, orchestrator: Orchestrator):
     """
     Submit a decision problem. Returns immediately with a trace_id.

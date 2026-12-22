@@ -2,6 +2,7 @@
 
 from fastapi import APIRouter, WebSocket, WebSocketDisconnect
 
+from app.api.security import signed_in
 from app.communication.schemas import BusEvent, EventType
 from app.orchestration.master_orchestrator import MasterOrchestrator
 
@@ -11,6 +12,9 @@ router = APIRouter()
 @router.websocket("/ws/{trace_id}")
 async def decision_stream(websocket: WebSocket, trace_id: str) -> None:
     """Replays everything that has happened so far, then streams live until the decision ends."""
+    if not signed_in(websocket):
+        await websocket.close(code=4401, reason="Sign in first")
+        return
     orchestrator: MasterOrchestrator = websocket.app.state.orchestrator
     await websocket.accept()
     try:

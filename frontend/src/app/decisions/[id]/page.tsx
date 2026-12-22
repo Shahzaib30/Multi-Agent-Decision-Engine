@@ -24,6 +24,9 @@ export default function DecisionPage() {
       </p>
       {error && <p className="problem" role="alert">{error}</p>}
       {decision.error_message && <p className="problem">{decision.error_message}</p>}
+      {decision.status === "expired" && (
+        <p className="problem">Nobody approved or rejected this in time, so it was closed. Start it again for a new decision.</p>
+      )}
 
       {settled && decision.final_decision && (
         <section className="verdict">
@@ -95,9 +98,17 @@ function Figures({ decision: d }: { decision: DecisionDetail }) {
     d.confidence_score !== null && `${Math.round(d.confidence_score * 100)}% confidence`,
     d.risk_score !== null && `risk ${d.risk_score} out of 10`,
     d.total_duration_seconds !== null && `took ${Math.round(d.total_duration_seconds)} seconds`,
-    d.total_tokens_used !== null && `${d.total_tokens_used.toLocaleString()} tokens`,
+    tokens(d),
+    d.cost_usd !== null && `cost $${d.cost_usd.toFixed(2)}`,
   ].filter(Boolean);
   return <span> {parts.join(", ")}</span>;
+}
+
+function tokens(d: DecisionDetail): string | false {
+  const used = Object.values(d.token_usage ?? {});
+  if (used.length === 0) return d.total_tokens_used !== null && `${d.total_tokens_used.toLocaleString()} tokens`;
+  const sum = (key: "input_tokens" | "output_tokens") => used.reduce((n, u) => n + u[key], 0).toLocaleString();
+  return `${sum("input_tokens")} tokens read and ${sum("output_tokens")} written`;
 }
 
 function ReviewForm({ decision, onReview }: {

@@ -3,14 +3,17 @@ Decision Store — PostgreSQL persistence for every decision.
 Full audit trail: problem → task plan → agent results → debate → vote → final decision → outcome.
 """
 
+from datetime import datetime, timedelta
+
 from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from sqlalchemy.orm import selectinload
 
 from app.db.models import AgentResultRow, Decision, HumanGateReview, TaskExecution, utcnow
 from app.orchestration.graph.state import DecisionState
+from app.usage import cost_usd
 
-FINISHED = {"completed", "rejected"}
+FINISHED = {"completed", "rejected", "expired"}
 
 
 class DecisionStore:
@@ -32,6 +35,26 @@ class DecisionStore:
             )
             total = await db.scalar(select(func.count()).select_from(Decision))
             return list(rows), total or 0
+
+    async def totals(self) -> dict:
+        """Counts by status, and the tokens, cost and time of every decision."""
+        async with self._sessions() as db:
+            rows = await db.execute(
+                select(
+                    Decision.status,
+                    func.count(),
+                    func.coalesce(func.sum(Decision.total_tokens_used), 0),
+                    func.coalesce(func.sum(Decision.cost_usd), 0.0),
+                    func.coalesce(func.sum(Decision.total_duration_seconds), 0.0),
+                ).group_by(Decision.status)
+            )
+            found = rows.all()
+        return {
+            "by_status": {status: count for status, count, *_ in found},
+            "tokens": sum(r[2] for r in found),
+            "cost_usd": round(sum(r[3] for r in found), 4),
+            "seconds": round(sum(r[4] for r in found), 2),
+        }
 
     async def unfinished_ids(self) -> list[str]:
         async with self._sessions() as db:
@@ -55,6 +78,10 @@ class DecisionStore:
             d.risk_score = state["risk_score"]
             d.human_approved = state["human_approved"]
             d.total_tokens_used = state["tokens_used"]
+            d.token_usage = (
+                state.get("usage") or {}
+            )  # absent in runs checkpointed before it existed
+            d.cost_usd = cost_usd(d.token_usage)
             d.total_duration_seconds = round((d.total_duration_seconds or 0) + seconds, 2)
             d.completed_at = utcnow() if status in FINISHED else None
 
@@ -80,11 +107,14 @@ class DecisionStore:
                 .values(status="failed", error_message=message, completed_at=utcnow())
             )
 
-    async def open_review(self, trace_id: str, reasons: list[str], state: DecisionState) -> None:
+    async def open_review(
+        self, trace_id: str, reasons: list[str], state: DecisionState, timeout_seconds: int
+    ) -> None:
         async with self._sessions.begin() as db:
             db.add(
                 HumanGateReview(
                     decision_id=trace_id,
+                    timeout_at=utcnow() + timedelta(seconds=timeout_seconds),
                     triggered_by="; ".join(reasons),
                     # The column is NOT NULL; a missing score counts as maximum risk
                     risk_score_at_trigger=10.0
@@ -116,6 +146,36 @@ class DecisionStore:
                 )
             )
             return True
+
+    async def expire_overdue(self, now: datetime) -> list[str]:
+        """Mark decisions whose review is past its time limit as expired. Returns their ids."""
+        async with self._sessions.begin() as db:
+            overdue = list(
+                await db.scalars(
+                    select(HumanGateReview.decision_id)
+                    .join(Decision, Decision.id == HumanGateReview.decision_id)
+                    .where(
+                        Decision.status == "awaiting_human",
+                        HumanGateReview.outcome.is_(None),
+                        HumanGateReview.timeout_at <= now,
+                    )
+                )
+            )
+            if overdue:
+                await db.execute(
+                    update(Decision)
+                    .where(Decision.id.in_(overdue), Decision.status == "awaiting_human")
+                    .values(status="expired", completed_at=now)
+                )
+                await db.execute(
+                    update(HumanGateReview)
+                    .where(
+                        HumanGateReview.decision_id.in_(overdue),
+                        HumanGateReview.outcome.is_(None),
+                    )
+                    .values(outcome="expired", reviewed_at=now)
+                )
+            return overdue
 
     async def record_outcome(self, trace_id: str, outcome: str) -> bool:
         async with self._sessions.begin() as db:

@@ -9,6 +9,7 @@ from langgraph.checkpoint.postgres.aio import AsyncPostgresSaver
 from psycopg.rows import dict_row
 from psycopg_pool import AsyncConnectionPool
 
+from app.api.security import RateLimiter, refuse_unsafe_production
 from app.api.v1.router import router as v1_router
 from app.communication.message_bus import EventBus
 from app.config import get_settings
@@ -41,9 +42,11 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
             EventBus(),
             voices=debater_llms(),
             private_research=settings.debate_private_research,
+            review_timeout_seconds=settings.human_gate_timeout_seconds,
         )
         app.state.orchestrator = orchestrator
         await orchestrator.recover()
+        orchestrator.spawn(orchestrator.watch_reviews())
         yield
         await orchestrator.shutdown()
     await engine.dispose()
@@ -53,6 +56,7 @@ def create_app(
     lifespan: Callable[[FastAPI], AbstractAsyncContextManager[None]] = lifespan,
 ) -> FastAPI:
     settings = get_settings()
+    refuse_unsafe_production(settings)
 
     app = FastAPI(
         title="MADE — Multi-Agent Decision Engine",
@@ -70,6 +74,8 @@ def create_app(
         allow_headers=["*"],
     )
 
+    app.state.decision_limiter = RateLimiter(settings.decisions_per_hour, 3600)
+    app.state.login_limiter = RateLimiter(settings.login_attempts_per_minute, 60)
     app.include_router(v1_router, prefix="/api/v1")
     return app
 

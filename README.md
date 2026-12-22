@@ -159,6 +159,25 @@ npm install
 npm run dev                                 # http://localhost:3000
 ```
 
+Or run everything in Docker. The app is at http://localhost:3000 once the backend reports healthy, which takes about half a minute:
+
+```bash
+docker compose up --build postgres backend frontend
+```
+
+### Before putting it on a server
+
+Every decision spends model credits, so lock the app first. Set these in `.env`:
+
+| Setting | What it does |
+| --- | --- |
+| `ACCESS_PASSWORD` | Visitors must sign in with this password. Empty means open to anyone who can reach it |
+| `SECRET_KEY` | Signs the session cookie. Use a long random value |
+| `DECISIONS_PER_HOUR` | New decisions allowed per client address. Default 20 |
+| `APP_ENV=production` | Refuses to start without the two settings above, and sends the cookie over HTTPS only |
+
+Five wrong passwords in a minute lock sign-in for that address until the minute passes. The limits are kept in memory, so they reset on restart and count per server process.
+
 Tests use scripted model replies, so they need no keys and cost nothing:
 
 ```bash
@@ -175,6 +194,12 @@ cd backend && .venv/bin/python -m pytest
 | `POST /api/v1/decisions/{id}/review` | Approve or reject |
 | `POST /api/v1/decisions/{id}/outcome` | Record what happened in real life |
 | `WS /api/v1/ws/{id}` | Watch it live |
+| `POST /api/v1/auth/login`, `POST /api/v1/auth/logout` | Sign in and out, when a password is set |
+| `GET /api/v1/metrics` | Totals for Prometheus: decisions by status, tokens, cost, reviews waiting |
+
+Each stored decision records the input and output tokens of every model it used, and its cost in US dollars. The prices are in `backend/app/usage.py`. A model that is not in that list gets no cost.
+
+A decision that waits for a review is closed as expired if nobody answers within `HUMAN_GATE_TIMEOUT_SECONDS` (one day by default).
 
 ## Project structure
 
@@ -185,6 +210,7 @@ backend/app/
   consensus/        Debate, voting, tiebreak
   orchestration/    Planning, the LangGraph graph, the orchestrator
   platform/         Storage and review notifications
+  usage.py          Token counts per model, and prices
   communication/    Live progress events
   api/v1/           Endpoints
 backend/evals/      The comparison of the pipeline against a single agent
@@ -195,9 +221,8 @@ frontend/src/       Pages and the debate view
 
 - A form of debate that improves the answer. Three were measured and none did
 - Memory of past decisions
-- Login and rate limiting (the API is open; run it locally only)
-- Monitoring
-- A time limit on human reviews
+- Separate accounts. There is one shared password, so reviews are not tied to a person
+- Dashboards and alerts. The metrics endpoint exists; Prometheus and Grafana are in `docker-compose.yml` but not set up
 
 ## License
 

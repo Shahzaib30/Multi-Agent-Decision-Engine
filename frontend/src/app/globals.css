@@ -25,13 +25,16 @@ a { color: var(--bench); }
 :focus-visible { outline: 3px solid var(--research); outline-offset: 2px; }
 
 .top { background: var(--bench); padding: 0.7rem 1.25rem; }
-.top a { display: block; max-width: 69.5rem; margin: 0 auto; color: #fff; font-weight: 800; font-size: 1.15rem; text-decoration: none; }
+.top div { display: flex; justify-content: space-between; align-items: center; max-width: 69.5rem; margin: 0 auto; }
+.top button { margin: 0; padding: 0.15rem 0.7rem; font-weight: 600; border-color: #fff; }
+.top a { color: #fff; font-weight: 800; font-size: 1.15rem; text-decoration: none; }
 
 /* forms */
 .ask { max-width: 44rem; margin-top: 2rem; }
 .lead { color: var(--soft); font-size: 1.1rem; margin-bottom: 1.25rem; }
 label { display: block; margin-bottom: 0.35rem; }
-textarea { display: block; width: 100%; max-width: 44rem; padding: 0.7rem 0.8rem; margin-bottom: 1rem; font: inherit; color: inherit; background: var(--sheet); border: 1px solid #7c9187; border-radius: 4px; resize: vertical; }
+input[type="password"] { max-width: 22rem !important; }
+textarea, input[type="password"] { display: block; width: 100%; max-width: 44rem; padding: 0.7rem 0.8rem; margin-bottom: 1rem; font: inherit; color: inherit; background: var(--sheet); border: 1px solid #7c9187; border-radius: 4px; resize: vertical; }
 textarea::placeholder { color: #66786f; }
 #problem { font-size: 1.2rem; }
 .check { display: flex; gap: 0.5rem; align-items: center; margin-bottom: 1.25rem; }
@@ -50,7 +53,7 @@ button.quiet:hover { background: var(--bench-tint); }
 .past time { color: var(--soft); text-align: right; }
 .status { font-weight: 700; color: var(--soft); }
 .status.completed { color: var(--bench); }
-.status.awaiting_human, .status.failed { color: var(--alert); }
+.status.awaiting_human, .status.failed, .status.expired { color: var(--alert); }
 
 /* decision */
 .verdict { background: var(--sheet); border-left: 6px solid var(--bench); padding: 1.4rem 1.5rem; margin-top: 1.5rem; }

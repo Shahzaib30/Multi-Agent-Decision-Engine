@@ -205,18 +205,21 @@ A decision can skip the debate and vote. One agent then chooses from the finding
 
 **Background.** Telling the debaters the background made no measurable difference.
 
-### Written but not checked
+### Phase 6: getting it ready for a server (22 December 2026)
 
-- [ ] Slack message when a review is needed
-- [ ] Docker setup for the whole app (only the Postgres container has been used)
+- [x] Sign-in with one shared password, kept in a signed cookie. The decisions API and the live stream both need it. Production mode refuses to start without it.
+- [x] Limits: new decisions per hour for each client address, and five sign-in attempts a minute.
+- [x] Input and output tokens recorded per model, and the cost of each decision in dollars. A real debate-free decision cost $0.28.
+- [x] An unanswered review expires after one day.
+- [x] The Slack message is covered by tests against a fake Slack. It has not been sent to a real workspace.
+- [x] A metrics endpoint for Prometheus.
+- [x] The whole app runs in Docker. Checked in Chrome: sign-in, a real decision, cost shown, sign-out.
 
 ### Not built
 
 - [ ] Memory of past decisions (Chroma)
-- [ ] Login and rate limiting
-- [ ] Monitoring
-- [ ] Time limit on human reviews
-- [ ] Separate input and output token counts, needed for exact cost
+- [ ] Separate accounts for each person
+- [ ] Dashboards and alerts on top of the metrics
 
 ### Known issues
 
@@ -225,8 +228,8 @@ A decision can skip the debate and vote. One agent then chooses from the finding
 
 ## 6. Next steps
 
-1. Phase 6: login and rate limiting, exact cost per decision, and a check of the full Docker setup.
-2. Record input and output tokens separately.
+1. Memory of past decisions, so a new question can use the recorded outcomes of similar old ones.
+2. Put it on a server.
 
 ## 7. How to run it
 

@@ -9,6 +9,7 @@ from langchain_core.messages import AIMessage, BaseMessage, HumanMessage, System
 from pydantic import BaseModel, ValidationError
 
 from app.config import get_settings
+from app.usage import record
 
 
 class LLMOutputError(Exception):
@@ -47,7 +48,13 @@ class LLM:
         error: Exception | None = None
         for _ in range(2):
             reply = await self._model.ainvoke(messages)
-            tokens += (reply.usage_metadata or {}).get("total_tokens", 0)
+            used, meta = reply.usage_metadata or {}, reply.response_metadata or {}
+            tokens += used.get("total_tokens", 0)
+            record(
+                meta.get("model_name") or meta.get("model") or "unknown",
+                used.get("input_tokens", 0),
+                used.get("output_tokens", 0),
+            )
             text = reply.text if isinstance(reply.text, str) else reply.text()
             stopped = (reply.response_metadata or {}).get("stop_reason")
             if stopped == "max_tokens":

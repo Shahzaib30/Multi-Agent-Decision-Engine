@@ -4,6 +4,7 @@ import asyncio
 import logging
 import time
 from collections.abc import Coroutine
+from datetime import datetime
 from typing import Any
 
 from langchain_core.runnables import RunnableConfig
@@ -14,14 +15,28 @@ from langgraph.types import Command
 from app.agents.research_agent import Search
 from app.communication.message_bus import EventBus
 from app.communication.schemas import BusEvent, EventType
+from app.db.models import utcnow
 from app.llm import StructuredLLM
 from app.orchestration.graph.edges import after_human_gate, after_synthesis
 from app.orchestration.graph.nodes import Nodes
 from app.orchestration.graph.state import DecisionState, initial_state
 from app.platform.decision_store import DecisionStore
 from app.platform.human_gate import notify_reviewers
+from app.usage import metering
 
 log = logging.getLogger(__name__)
+
+
+def metered(node: Any) -> Any:
+    """Run a node and add the tokens its model calls used to the node's state update."""
+
+    async def run(state: DecisionState) -> dict:
+        with metering() as used:
+            update = await node(state)
+        return {**update, "usage": used}
+
+    run.__name__ = node.__name__
+    return run
 
 
 def build_graph(
@@ -33,10 +48,10 @@ def build_graph(
     """decompose → run_agents → consensus → synthesize → (human_gate) → end"""
     nodes = Nodes(llm, search, voices, private_research)
     g = StateGraph(DecisionState)
-    g.add_node("decompose", nodes.decompose)
-    g.add_node("run_agents", nodes.run_agents)
-    g.add_node("consensus", nodes.consensus)
-    g.add_node("synthesize", nodes.synthesize)
+    g.add_node("decompose", metered(nodes.decompose))
+    g.add_node("run_agents", metered(nodes.run_agents))
+    g.add_node("consensus", metered(nodes.consensus))
+    g.add_node("synthesize", metered(nodes.synthesize))
     g.add_node("human_gate", nodes.human_gate)
 
     g.add_edge(START, "decompose")
@@ -60,7 +75,9 @@ class MasterOrchestrator:
         bus: EventBus,
         voices: dict[str, StructuredLLM] | None = None,
         private_research: bool = False,
+        review_timeout_seconds: int = 86400,
     ):
+        self._review_timeout = review_timeout_seconds
         graph = build_graph(llm, search, voices, private_research)
         self._graph = graph.compile(checkpointer=checkpointer)
         self.store = store
@@ -93,6 +110,22 @@ class MasterOrchestrator:
                 await self.store.fail(
                     trace_id, "The server stopped during this step. Submit it again."
                 )
+
+    async def expire_reviews(self, now: datetime | None = None) -> list[str]:
+        """Close decisions whose review nobody answered in time. Returns their ids."""
+        expired = await self.store.expire_overdue(now or utcnow())
+        for trace_id in expired:
+            await self._publish(trace_id, EventType.DECISION_STORED, {"status": "expired"})
+        return expired
+
+    async def watch_reviews(self, every_seconds: float = 60) -> None:
+        """Run forever, expiring overdue reviews. A failed check is logged and tried again."""
+        while True:
+            try:
+                await self.expire_reviews()
+            except Exception:
+                log.exception("Could not check for overdue reviews")
+            await asyncio.sleep(every_seconds)
 
     def spawn(self, work: Coroutine[Any, Any, None]) -> None:
         task = asyncio.create_task(work)
@@ -135,7 +168,7 @@ class MasterOrchestrator:
     async def _pause(self, trace_id: str, snapshot: Any, seconds: float) -> None:
         reasons = snapshot.interrupts[0].value["reasons"]
         await self.store.save(snapshot.values, "awaiting_human", seconds)
-        await self.store.open_review(trace_id, reasons, snapshot.values)
+        await self.store.open_review(trace_id, reasons, snapshot.values, self._review_timeout)
         await self._publish(trace_id, EventType.HUMAN_GATE_FIRED, {"reasons": reasons})
         await notify_reviewers(trace_id, snapshot.values["final_decision"], reasons)
 

@@ -3,6 +3,8 @@
 import operator
 from typing import Annotated, TypedDict
 
+from app.usage import add_usage
+
 
 class DecisionState(TypedDict):
     """
@@ -38,6 +40,7 @@ class DecisionState(TypedDict):
     reviewer_notes: list[str]  # one per rejection
 
     tokens_used: Annotated[int, operator.add]
+    usage: Annotated[dict, add_usage]  # per model: input and output tokens
 
 
 def initial_state(
@@ -65,4 +68,5 @@ def initial_state(
         human_approved=None,
         reviewer_notes=[],
         tokens_used=0,
+        usage={},
     )

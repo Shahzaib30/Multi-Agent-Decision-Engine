@@ -1,6 +1,6 @@
 // Shared TypeScript types — keep in sync with backend/app/api/v1/decisions.py
 
-export type DecisionStatus = "processing" | "awaiting_human" | "completed" | "rejected" | "failed";
+export type DecisionStatus = "processing" | "awaiting_human" | "completed" | "rejected" | "expired" | "failed";
 export type AgentType = "research" | "reasoning" | "risk" | "critic";
 
 export interface DecisionSummary {
@@ -9,6 +9,7 @@ export interface DecisionSummary {
   status: DecisionStatus;
   confidence_score: number | null;
   risk_score: number | null;
+  cost_usd: number | null;   // null when a model's price is not known
   created_at: string;
   completed_at: string | null;
 }
@@ -54,7 +55,7 @@ export interface VoteTally {
 
 export interface Review {
   triggered_by: string;
-  outcome: "approved" | "rejected" | null;
+  outcome: "approved" | "rejected" | "expired" | null;
   reviewer_id: string | null;
   review_notes: string | null;
 }
@@ -69,6 +70,7 @@ export interface DecisionDetail extends DecisionSummary {
   reasoning_chain: string[];
   human_gate_reviews: Review[];
   total_tokens_used: number | null;
+  token_usage: Record<string, { input_tokens: number; output_tokens: number }> | null;
   total_duration_seconds: number | null;
   real_world_outcome: string | null;
 }
