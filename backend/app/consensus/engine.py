@@ -11,9 +11,17 @@ from typing import Literal
 from pydantic import BaseModel, Field, create_model
 
 from app.agents.base import AgentResult, format_findings
+from app.agents.research_agent import MAX_QUERY_CHARS, Search
 from app.consensus.debate_protocol import DEBATERS, DebateProtocol, DebateTranscript, Emit, silent
 from app.consensus.voting_mechanism import VoteBallot, VoteTally, VotingMechanism
 from app.llm import LLMOutputError, StructuredLLM
+
+# What each debater looks for when debaters do their own research
+ANGLES = {
+    "reasoning": "evidence, data and results",
+    "risk": "failures, risks and what went wrong",
+    "critic": "criticism and arguments against",
+}
 
 
 class Resolution(StrEnum):
@@ -37,14 +45,18 @@ class ConsensusEngine:
         llm: StructuredLLM,
         voting: VotingMechanism | None = None,
         voices: dict[str, StructuredLLM] | None = None,
+        research: Search | None = None,
     ):
+        """research: if given, each debater runs one web search of its own before the debate."""
+        self._research = research
         self._debate = DebateProtocol(llm, voices=voices)
         self._voting = voting or VotingMechanism()
 
     async def run(
         self, problem: str, options: list[str], evidence: list[AgentResult], emit: Emit = silent
     ) -> ConsensusOutcome:
-        transcript = await self._debate.run(problem, options, evidence, emit)
+        private = await self._private_research(problem, emit) if self._research else {}
+        transcript = await self._debate.run(problem, options, evidence, emit, private)
         ballots, vote_tokens = await self._vote(problem, options, evidence, transcript, emit)
         tally = self._voting.tally(ballots)
         resolution = Resolution.DECISIVE
@@ -65,6 +77,21 @@ class ConsensusEngine:
             resolution=resolution,
             tokens=transcript.tokens + vote_tokens,
         )
+
+    async def _private_research(self, problem: str, emit: Emit) -> dict[str, str]:
+        """One search per debater, each from its own angle. A failed search finds nothing."""
+        question = problem.splitlines()[0]  # the background is not a search term
+
+        async def look(agent: str) -> tuple[str, str]:
+            query = f"{ANGLES[agent]}: {question}"[:MAX_QUERY_CHARS]
+            found = await self._research(query)  # type: ignore[misc]
+            hits = found.get("results", [])
+            call = {"tool": "web_search", "query": query, "results": len(hits)}
+            emit("agent_tool_call", agent, {**call, "error": found.get("error")})
+            return agent, "\n\n".join(f"[{h['title']}]({h['url']})\n{h['content']}" for h in hits)
+
+        found = await asyncio.gather(*map(look, DEBATERS))
+        return {agent: text for agent, text in found if text}
 
     async def choose(
         self, problem: str, options: list[str], evidence: list[AgentResult]
@@ -127,7 +154,10 @@ class ConsensusEngine:
 
         async def cast(agent: str) -> tuple[VoteBallot, int] | None:
             try:
-                reply = await self._debate.voice(agent).structured(schema, DEBATERS[agent], prompt)
+                own = transcript.private_for(agent)
+                reply = await self._debate.voice(agent).structured(
+                    schema, DEBATERS[agent], f"{prompt}\n\n{own}" if own else prompt
+                )
             except LLMOutputError:
                 return None
             fields = reply.value.model_dump()

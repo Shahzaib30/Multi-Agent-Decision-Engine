@@ -57,8 +57,11 @@ class LLM:
                     "Raise LLM_MAX_TOKENS."
                 )
             if stopped == "refusal":
+                details = (reply.response_metadata or {}).get("stop_details") or {}
+                category = details.get("category") or "no category given"
                 raise LLMOutputError(
-                    f"The model declined to answer this {schema.__name__} request."
+                    f"The model declined to answer this {schema.__name__} request "
+                    f"(safety filter: {category})."
                 )
             try:
                 value = schema.model_validate_json(_extract_json(text))

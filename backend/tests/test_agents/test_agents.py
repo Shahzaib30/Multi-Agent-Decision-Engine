@@ -9,7 +9,26 @@ from app.agents.risk_agent import RiskAgent
 from app.agents.synthesizer_agent import SynthesizerAgent
 from tests.fakes import FakeLLM, broken, failing_search, fake_search
 
-FINDING = {"output": "Demand is growing.", "confidence": 0.8, "reasoning_steps": ["read report"]}
+FINDING = {"output": "Demand is growing.", "confidence": 0.8, "key_points": ["read report"]}
+
+
+def test_the_reply_format_does_not_ask_the_model_for_its_reasoning():
+    # Asking for "reasoning steps" trips a safety filter on current Claude models
+    import json
+
+    from app.agents.base import Finding
+    from app.agents.risk_agent import RiskFinding
+
+    for schema in (Finding, RiskFinding):
+        assert "reasoning" not in json.dumps(schema.model_json_schema()).lower()
+
+
+async def test_an_agents_key_points_are_kept_with_its_result():
+    llm = FakeLLM(Finding=lambda s, u: FINDING)
+    result = await ReasoningAgent(llm).run("t2", "Weigh the options", CONTEXT)
+    assert result.reasoning_steps == ["read report"]
+
+
 CONTEXT = {"problem": "Launch now?", "options": ["Launch", "Wait"], "findings": []}
 
 

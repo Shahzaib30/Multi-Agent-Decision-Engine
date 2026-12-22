@@ -40,6 +40,7 @@ npm run dev
 | `LLM_MAX_TOKENS` | Output limit per call, including thinking. Default 16000 |
 | `ANTHROPIC_API_KEY`, `DEEPSEEK_API_KEY` | The key for the provider you chose |
 | `TAVILY_API_KEY` | Web search |
+| `DEBATE_PRIVATE_RESEARCH` | Optional. `true` makes each debater run one web search of its own before the debate |
 | `DEBATER_MODELS` | Optional. A different model for some debaters, as JSON: `{"risk": "anthropic:claude-opus-5-5"}` |
 
 ## Checks

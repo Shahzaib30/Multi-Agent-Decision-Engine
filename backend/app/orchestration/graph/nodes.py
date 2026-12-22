@@ -32,10 +32,16 @@ def _emitter() -> Emit:
 
 class Nodes:
     def __init__(
-        self, llm: StructuredLLM, search: Search, voices: dict[str, StructuredLLM] | None = None
+        self,
+        llm: StructuredLLM,
+        search: Search,
+        voices: dict[str, StructuredLLM] | None = None,
+        private_research: bool = False,
     ):
         self._decomposer = TaskDecomposer(llm)
-        self._consensus = ConsensusEngine(llm, voices=voices)
+        self._consensus = ConsensusEngine(
+            llm, voices=voices, research=search if private_research else None
+        )
         self._synthesizer = SynthesizerAgent(llm)
         self._agents: dict[str, BaseAgent] = {
             "research": ResearchAgent(llm, search),

@@ -25,10 +25,13 @@ log = logging.getLogger(__name__)
 
 
 def build_graph(
-    llm: StructuredLLM, search: Search, voices: dict[str, StructuredLLM] | None = None
+    llm: StructuredLLM,
+    search: Search,
+    voices: dict[str, StructuredLLM] | None = None,
+    private_research: bool = False,
 ) -> StateGraph:
     """decompose → run_agents → consensus → synthesize → (human_gate) → end"""
-    nodes = Nodes(llm, search, voices)
+    nodes = Nodes(llm, search, voices, private_research)
     g = StateGraph(DecisionState)
     g.add_node("decompose", nodes.decompose)
     g.add_node("run_agents", nodes.run_agents)
@@ -56,8 +59,10 @@ class MasterOrchestrator:
         store: DecisionStore,
         bus: EventBus,
         voices: dict[str, StructuredLLM] | None = None,
+        private_research: bool = False,
     ):
-        self._graph = build_graph(llm, search, voices).compile(checkpointer=checkpointer)
+        graph = build_graph(llm, search, voices, private_research)
+        self._graph = graph.compile(checkpointer=checkpointer)
         self.store = store
         self.bus = bus
         self._tasks: set[asyncio.Task] = set()

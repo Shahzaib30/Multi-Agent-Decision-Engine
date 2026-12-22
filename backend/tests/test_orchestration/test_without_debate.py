@@ -54,6 +54,17 @@ async def test_decisions_are_debated_unless_asked_otherwise():
     assert state["vote_tally"]["resolution"] == "decisive"
 
 
+async def test_debaters_can_be_given_their_own_research():
+    llm = scripted_llm(risk_score=2, confidence=0.9)
+    graph = build_graph(llm, fake_search, private_research=True).compile(
+        checkpointer=InMemorySaver()
+    )
+    await graph.ainvoke(
+        initial_state("t2", "Should we launch now?"), {"configurable": {"thread_id": "t2"}}
+    )
+    assert all("Evidence only you have found" in prompt for prompt in llm.prompts("Argument"))
+
+
 async def test_debaters_and_the_synthesizer_are_told_the_background():
     llm = scripted_llm(risk_score=2, confidence=0.9)
     await decide(llm)

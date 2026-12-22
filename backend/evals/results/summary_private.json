@@ -1,0 +1,50 @@
+{
+ "questions": 24,
+ "private_vs_plain": {
+  "ours": 11,
+  "theirs": 8,
+  "tie": 5,
+  "p_value": 0.6476
+ },
+ "private_vs_all_evidence": {
+  "ours": 11,
+  "theirs": 4,
+  "tie": 9,
+  "p_value": 0.1185
+ },
+ "private_vs_same_evidence": {
+  "ours": 11,
+  "theirs": 6,
+  "tie": 7,
+  "p_value": 0.3323
+ },
+ "plain_vs_same_evidence": {
+  "ours": 7,
+  "theirs": 6,
+  "tie": 11,
+  "p_value": 1.0
+ },
+ "plain_vs_before_background": {
+  "ours": 7,
+  "theirs": 9,
+  "tie": 8,
+  "p_value": 0.8036
+ },
+ "plain": {
+  "unanimous_round_1": 19,
+  "position_changes": 0,
+  "escalated": 1,
+  "mean_tokens": 107959,
+  "mean_seconds": 31
+ },
+ "private": {
+  "unanimous_round_1": 18,
+  "position_changes": 4,
+  "escalated": 1,
+  "mean_tokens": 126077,
+  "mean_seconds": 37
+ },
+ "different_winner": 2,
+ "all_evidence_same_choice_as_private": 19,
+ "searches_that_found_something": 72
+}

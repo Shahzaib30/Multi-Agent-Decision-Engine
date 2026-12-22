@@ -24,9 +24,12 @@ from evals.run import HERE, JUDGE_MODEL, RESULTS
 VOICES = {"risk": "anthropic:claude-opus-5-5", "critic": "deepseek:deepseek-flash"}
 
 
-async def debate(engine: ConsensusEngine, writer: SynthesizerAgent, saved: dict) -> dict:
+async def debate(
+    engine: ConsensusEngine, writer: SynthesizerAgent, saved: dict, problem: str | None = None
+) -> dict:
+    """Debate, vote and write up again, from a saved run's options and findings."""
     started = time.perf_counter()
-    ours, problem = saved["pipeline"], saved["question"]
+    ours, problem = saved["pipeline"], problem or saved["question"]
     evidence = [
         AgentResult(task_id="", confidence=0, agent_type=f["agent_type"], output=f["output"])
         for f in ours["findings"]
@@ -41,6 +44,7 @@ async def debate(engine: ConsensusEngine, writer: SynthesizerAgent, saved: dict)
         "confidence": outcome.tally.confidence,
         "ballots": [b.model_dump() for b in outcome.ballots],
         "debate": speeches,
+        "private_evidence": outcome.transcript.private_evidence,
         "decision": written.value.decision,
         "tokens": outcome.tokens + written.tokens,
         "seconds": round(time.perf_counter() - started),

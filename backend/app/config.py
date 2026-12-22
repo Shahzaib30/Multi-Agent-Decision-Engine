@@ -21,6 +21,8 @@ class Settings(BaseSettings):
     anthropic_api_key: str = ""
     # Debaters that use a different model, as JSON: {"risk": "anthropic:claude-opus-5-5"}
     debater_models: dict[str, str] = {}
+    # True: each debater runs one web search of its own before the debate
+    debate_private_research: bool = False
 
     # Database
     database_url: str = "postgresql+psycopg://made:made@localhost:5432/made_db"

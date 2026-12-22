@@ -71,9 +71,23 @@ The debate was run again on the same findings with three different models: reaso
 
 Different models disagree slightly more, but the final option changed in only 1 of 24 questions and the answers were not measurably better. The 9 to 5 result is within what chance would produce (p = 0.42).
 
+### Each debater with its own evidence
+
+Next, each debater ran one web search from its own angle before the debate: evidence and results (reasoning), failures and risks (risk), criticism (critic). Only that debater saw what it found, so the others heard it only if it was argued. For a fair test, a single agent was given all the same evidence, including the three extra searches, with no debate.
+
+| Comparison | First wins | Second wins | Tie |
+| --- | --- | --- | --- |
+| Private-evidence debate against one agent with all the same evidence | 11 | 4 | 9 |
+| Private-evidence debate against the plain debate | 11 | 8 | 5 |
+| Plain debate against one agent with the original findings | 7 | 6 | 11 |
+
+This is the first version of the debate that came out ahead of a single agent holding the same evidence. It is not proof: 11 to 4 over 24 questions could still be chance (p = 0.12). Debaters changed position 4 times, against 0 in the plain debate, and the chosen option differed in 2 of 24 questions. It uses about 17% more tokens than the plain debate. It is off by default; turn it on with `DEBATE_PRIVATE_RESEARCH=true`.
+
+Telling the debaters the background made no measurable difference (7 wins, 9 losses, 8 ties against the earlier debate without it).
+
 ### What it adds up to
 
-On these 24 questions, the value of the pipeline comes from its research and analysis. The debate and vote use most of the tokens and do not improve the answer, with one model or with three. What the debate does give is a readable record of the case against the decision.
+On these 24 questions, the value of the pipeline comes from its research and analysis. A debate over shared findings uses most of the tokens and does not improve the answer, with one model or with three. A debate where each side brings its own evidence looks better, but 24 questions are too few to be sure. Either way the debate gives a readable record of the case against the decision.
 
 The debate is therefore optional. One real decision without it used 55,319 tokens, against 137,005 and 153,298 for the same question with the debate. It was not faster (112 seconds), because the research takes most of the time. That is a single run.
 
@@ -86,7 +100,7 @@ The measurements above were taken before the debaters were given the background 
 | Mean tokens | 128,385 | 4,350 | 9,764, plus the research |
 | Mean seconds | 113 | 11 | 9, plus the research |
 
-Limits: one run per question, one judge model, no ground truth, and 10 analysis tasks failed across the 24 runs. Full numbers are in [RESULTS.md](backend/evals/RESULTS.md), [RESULTS-rewrite.md](backend/evals/RESULTS-rewrite.md) and [RESULTS-mixed.md](backend/evals/RESULTS-mixed.md) under `backend/evals/`, and every answer and verdict is in `backend/evals/results/`.
+Limits: one run per question, one judge model, no ground truth, and 10 analysis tasks failed across the 24 original runs. The cause was found afterwards: the reply format asked each agent for its "reasoning steps", which a safety filter on current Claude models declines. The field was renamed and a re-run of 40 tasks had no failures. The saved findings used above predate that fix. Full numbers are in [RESULTS.md](backend/evals/RESULTS.md), [RESULTS-rewrite.md](backend/evals/RESULTS-rewrite.md), [RESULTS-mixed.md](backend/evals/RESULTS-mixed.md) and [RESULTS-private.md](backend/evals/RESULTS-private.md) under `backend/evals/`, and every answer and verdict is in `backend/evals/results/`.
 
 Run it yourself (about $0.50 a question):
 
@@ -94,6 +108,7 @@ Run it yourself (about $0.50 a question):
 cd backend && .venv/bin/python -m evals.run --limit 2
 cd backend && .venv/bin/python -m evals.rejudge     # after changing the synthesizer
 cd backend && .venv/bin/python -m evals.mixed       # a different model for each debater
+cd backend && .venv/bin/python -m evals.private     # each debater with its own web search
 ```
 
 ## Tech stack
@@ -163,7 +178,7 @@ frontend/src/       Pages and the debate view
 
 ## Not built yet
 
-- A debate that changes the answer. Different models per debater were tried (`DEBATER_MODELS`) and did not
+- Proof that the debate improves answers. The private-evidence debate is the best candidate and needs more questions to confirm
 - Memory of past decisions
 - Login and rate limiting (the API is open; run it locally only)
 - Monitoring

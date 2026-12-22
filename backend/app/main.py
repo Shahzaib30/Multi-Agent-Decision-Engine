@@ -40,6 +40,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
             DecisionStore(get_session_factory(engine)),
             EventBus(),
             voices=debater_llms(),
+            private_research=settings.debate_private_research,
         )
         app.state.orchestrator = orchestrator
         await orchestrator.recover()

@@ -193,6 +193,14 @@ Conclusion so far: the research and analysis stage is what makes the pipeline be
 
 A decision can skip the debate and vote. One agent then chooses from the findings. One real run without the debate used 55,319 tokens, against about 137,000 to 153,000 for the same question with it. It took the same time, because the research is the slow part. The debaters and the synthesizer now also receive the background the user types, which they did not before.
 
+### Phase 5: improving the debate (22 December 2026)
+
+**Failed analysis tasks: fixed.** About one analysis task in eight was being declined by a safety filter on the model. The cause was the reply format, which asked each agent for its "reasoning steps". After renaming the field to "key points", 40 of 40 tasks succeeded.
+
+**Each debater with its own evidence.** Each debater now can run one web search from its own angle before the debate, and only it sees the results. On 24 questions this debate beat a single agent holding all the same evidence 11 times, lost 4 and tied 9. It is the first version of the debate that came out ahead, but the margin could still be chance (p = 0.12). It is off by default.
+
+**Background.** Telling the debaters the background made no measurable difference.
+
 ### Written but not checked
 
 - [ ] Slack message when a review is needed
@@ -213,10 +221,8 @@ A decision can skip the debate and vote. One agent then chooses from the finding
 
 ## 6. Next steps
 
-1. Redesign the debate so debaters get different information, not only different roles, and measure it again.
-2. Measure the debate again now that debaters get the background directly.
-3. Find out why 10 analysis tasks failed across the 24 runs. The comparison did not save their errors.
-4. Record input and output tokens separately.
+1. Run the private-evidence debate on more questions, with fresh findings, to see whether its lead is real.
+2. Record input and output tokens separately.
 
 ## 7. How to run it
 

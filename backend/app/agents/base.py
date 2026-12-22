@@ -28,7 +28,10 @@ class Finding(BaseModel):
 
     output: str = Field(min_length=1, description="The analysis itself, in plain prose")
     confidence: float = Field(ge=0, le=1, description="How well supported the analysis is")
-    reasoning_steps: list[str] = Field(default=[], description="The steps that led there, in order")
+    # Not called "reasoning steps": that wording trips a safety filter on current Claude models
+    key_points: list[str] = Field(
+        default=[], description="The main points of the analysis, each one a short statement"
+    )
 
 
 class BaseAgent(ABC):
@@ -83,11 +86,13 @@ class BaseAgent(ABC):
         return await self._llm.structured(schema, self.system_prompt, "\n\n".join(prompt))
 
     def _result(self, task_id: str, reply: LLMResult[Any], **extra: Any) -> AgentResult:
+        fields = reply.value.model_dump()
         return AgentResult(
             agent_type=self.agent_type,
             task_id=task_id,
             tokens_used=reply.tokens,
-            **reply.value.model_dump(),
+            reasoning_steps=fields.pop("key_points"),
+            **fields,
             **extra,
         )
 

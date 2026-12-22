@@ -12,6 +12,8 @@ The README gives the overview. This file records the main design decisions and w
 
 All model calls go through `app/llm.py`. It asks for JSON that matches a schema, validates the reply, and retries once with the validation error. It fails immediately, without a retry, when the model ran out of output tokens or declined to answer, because asking again would give the same result.
 
+The reply format never asks a model for its "reasoning steps". That wording is declined by a safety filter on current Claude models (`reasoning_extraction`), which made about one analysis task in eight fail. Agents return "key points" instead.
+
 The output limit includes the model's thinking. With the limit at 8,192 tokens, one analysis task spent the whole limit on thinking and returned nothing. The default is now 16,000.
 
 ## Agents do not talk to each other directly
@@ -24,6 +26,7 @@ An agent receives the question, the options and the findings of the tasks it dep
 - A rebuttal must contain the strongest opposing point. The schema rejects a rebuttal without one.
 - If round 1 is unanimous, the Critic is assigned to argue the best alternative in round 2. The speech is marked as assigned (`stance: "challenge"`) and does not change the Critic's recorded position or vote.
 - The debate is optional per decision. Without it, the reasoning agent chooses an option from the findings and the result is marked `no_debate`. Measurements showed the debate did not improve answers, so it is a choice, not a fixed cost.
+- Optionally (`DEBATE_PRIVATE_RESEARCH`), each debater runs one web search from its own angle first. Only that debater sees the results, so the evidence enters the debate only when it is argued.
 - Votes are ranked. Points are weighted by each agent's stated confidence. A lead under 15% triggers one tiebreak round. If it is still close, the decision goes to a person.
 
 ## Live progress

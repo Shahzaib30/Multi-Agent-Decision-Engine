@@ -14,6 +14,48 @@ def debate(system, user):
     return {"position": "Launch", "argument": "a", "acknowledged_opposing_point": "b"}
 
 
+def everything():
+    return FakeLLM(
+        Argument=debate,
+        Rebuttal=debate,
+        Challenge=lambda s, u: {"position": "Wait", "argument": "c"},
+        Ballot=lambda s, u: {"ranked_options": ["Launch", "Wait"], "confidence": 0.8},
+    )
+
+
+async def test_each_debater_searches_from_its_own_angle_and_keeps_the_results_to_itself():
+    queries = []
+
+    async def search(query: str) -> dict:
+        queries.append(query)
+        return {"results": [{"title": "T", "url": "https://u", "content": f"FOUND BY {query}"}]}
+
+    llm = everything()
+    await ConsensusEngine(llm, research=search).run(
+        "Launch now?\nBackground: six people", ["Launch", "Wait"], []
+    )
+    assert len(set(queries)) == 3
+    assert all("Launch now?" in q and "six people" not in q for q in queries)
+    risk_query = next(q for q in queries if "risk" in q.lower())
+    for name, system, user in llm.calls:
+        assert (f"FOUND BY {risk_query}" in user) == (speaker(system) == "risk"), name
+    assert any(name == "Ballot" and speaker(system) == "risk" for name, system, _ in llm.calls)
+
+
+async def test_a_failed_search_leaves_the_debate_running():
+    async def down(query: str) -> dict:
+        return {"error": "search is down"}
+
+    outcome = await ConsensusEngine(everything(), research=down).run("Q?", ["Launch", "Wait"], [])
+    assert outcome.tally.winner == "Launch"
+    assert outcome.transcript.private_evidence == {}
+
+
+async def test_debaters_do_not_search_unless_asked_to():
+    outcome = await ConsensusEngine(everything()).run("Q?", ["Launch", "Wait"], [])
+    assert outcome.transcript.private_evidence == {}
+
+
 async def test_a_debater_votes_through_its_own_model():
     ballot = {"ranked_options": ["Launch", "Wait"], "confidence": 0.8}
     replies = {

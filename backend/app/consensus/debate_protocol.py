@@ -63,6 +63,17 @@ class DebateTranscript(BaseModel):
     rounds: list[list[DebateArgument]] = []
     final_positions: dict[str, str] = {}
     tokens: int = 0
+    # What each debater found in its own search. The others see it only if it is argued.
+    private_evidence: dict[str, str] = {}
+
+    def private_for(self, agent: str | None) -> str:
+        found = self.private_evidence.get(agent or "")
+        if not found:
+            return ""
+        return (
+            "Evidence only you have found. The others have not seen it, so say what it shows "
+            f"if you rely on it:\n{found}"
+        )
 
     def as_text(self) -> str:
         return "\n".join(a.as_line() for r in self.rounds for a in r)
@@ -116,9 +127,14 @@ class DebateProtocol:
         return self._voices.get(agent, self._llm)
 
     async def run(
-        self, problem: str, options: list[str], evidence: list[AgentResult], emit: Emit = silent
+        self,
+        problem: str,
+        options: list[str],
+        evidence: list[AgentResult],
+        emit: Emit = silent,
+        private: dict[str, str] | None = None,
     ) -> DebateTranscript:
-        transcript = DebateTranscript()
+        transcript = DebateTranscript(private_evidence=private or {})
         await self.play_round(transcript, problem, options, evidence, emit)
         for _ in range(self.num_rounds - 1):
             agreed = transcript.agreed_option() if len(transcript.rounds) == 1 else None
@@ -143,7 +159,7 @@ class DebateProtocol:
             reply = await self.voice(CHALLENGER).structured(
                 challenge_schema(options, agreed),
                 f"{DEBATERS[CHALLENGER]}\n{CHALLENGE_RULES.format(agreed=agreed)}",
-                self._prompt(transcript, problem, options, evidence),
+                self._prompt(transcript, problem, options, evidence, agent=CHALLENGER),
             )
         except LLMOutputError:
             return False
@@ -186,11 +202,13 @@ class DebateProtocol:
         options: list[str],
         evidence: list[AgentResult],
         instruction: str = "",
+        agent: str | None = None,
     ) -> str:
         parts = (
             f"Decision problem: {problem}",
             f"Options: {', '.join(options)}",
             "Findings:\n" + format_findings([r.model_dump() for r in evidence]),
+            transcript.private_for(agent),
             "Debate so far:\n" + transcript.as_text() if transcript.rounds else "",
             instruction,
         )
@@ -209,9 +227,9 @@ class DebateProtocol:
     ) -> list[DebateArgument]:
         """One argument from each speaker, in parallel. Speakers whose reply fails are left out."""
         schema = rebuttal_schema(options) if number > 1 else argument_schema(options)
-        prompt = self._prompt(transcript, problem, options, evidence, instruction)
 
         async def speak(agent: str) -> DebateArgument | None:
+            prompt = self._prompt(transcript, problem, options, evidence, instruction, agent)
             try:
                 reply = await self.voice(agent).structured(
                     schema, f"{DEBATERS[agent]}\n{RULES}", prompt

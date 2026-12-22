@@ -18,7 +18,7 @@ PLAN = {
 
 
 def scripted_llm(risk_score: float = 3.0, confidence: float = 0.9, **overrides) -> FakeLLM:
-    finding = {"output": "Demand is up.", "confidence": 0.8, "reasoning_steps": ["looked"]}
+    finding = {"output": "Demand is up.", "confidence": 0.8, "key_points": ["looked"]}
     speech = {
         "position": "Launch",
         "argument": "Now is the time",

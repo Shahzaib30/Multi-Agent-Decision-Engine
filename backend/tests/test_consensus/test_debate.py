@@ -50,6 +50,21 @@ async def test_a_debater_can_speak_through_its_own_model():
     ]
 
 
+async def test_a_debater_argues_from_evidence_only_it_has():
+    llm = FakeLLM(Argument=argue(**SPLIT), Rebuttal=rebut(**SPLIT))
+    secret = "Three rivals failed in 2025."
+    await DebateProtocol(llm).run("Launch now?", OPTIONS, EVIDENCE, private={"risk": secret})
+    saw = {(speaker(system), secret in user) for _, system, user in llm.calls}
+    assert saw == {("risk", True), ("reasoning", False), ("critic", False)}
+
+
+async def test_the_challenger_can_use_its_own_evidence():
+    llm = FakeLLM(Argument=argue(**AGREE), Challenge=challenge, Rebuttal=rebut(**AGREE))
+    private = {"critic": "A cheaper rival launches in May."}
+    await DebateProtocol(llm).run("Launch now?", OPTIONS, EVIDENCE, private=private)
+    assert "A cheaper rival launches in May." in llm.prompts("Challenge")[0]
+
+
 def test_a_model_for_an_unknown_debater_is_refused():
     with pytest.raises(ValueError, match="judge"):
         DebateProtocol(FakeLLM(), voices={"judge": FakeLLM()})

@@ -63,6 +63,18 @@ async def test_a_refusal_is_reported_as_a_refusal():
         await LLM(GenericFakeChatModel(messages=iter([refused]))).structured(Answer, "sys", "user")
 
 
+async def test_a_refusal_names_its_category():
+    refused = AIMessage(
+        content="",
+        response_metadata={
+            "stop_reason": "refusal",
+            "stop_details": {"type": "refusal", "category": "reasoning_extraction"},
+        },
+    )
+    with pytest.raises(LLMOutputError, match="reasoning_extraction"):
+        await LLM(GenericFakeChatModel(messages=iter([refused]))).structured(Answer, "sys", "user")
+
+
 def test_the_default_output_limit_leaves_room_for_thinking():
     from app.config import Settings
 
