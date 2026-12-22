@@ -197,7 +197,11 @@ A decision can skip the debate and vote. One agent then chooses from the finding
 
 **Failed analysis tasks: fixed.** About one analysis task in eight was being declined by a safety filter on the model. The cause was the reply format, which asked each agent for its "reasoning steps". After renaming the field to "key points", 40 of 40 tasks succeeded.
 
-**Each debater with its own evidence.** Each debater now can run one web search from its own angle before the debate, and only it sees the results. On 24 questions this debate beat a single agent holding all the same evidence 11 times, lost 4 and tied 9. It is the first version of the debate that came out ahead, but the margin could still be chance (p = 0.12). It is off by default.
+**Each debater with its own evidence.** Each debater now can run one web search from its own angle before the debate, and only it sees the results. On 24 questions this debate beat a single agent holding all the same evidence 11 times, lost 4 and tied 9. That margin could be chance (p = 0.12), so it was tested again.
+
+**Confirmation on 24 fresh questions.** The 11 to 4 lead repeated exactly. A control then explained it: when the single agent was given the same writing instructions as the debate's final write-up, the result was even (6 wins, 5 losses, 13 ties). The lead came from how the answer was written, not from debating. The private-evidence debate also did not beat the plain debate (3 wins, 5 losses, 16 ties). It stays in the code as an option, off by default. All 115 analysis tasks in this run succeeded.
+
+**Conclusion of phase 5.** Research and analysis make the answers good. Clear writing instructions matter. Debating did not improve the answer in any of the three forms tried. The debate is kept as an optional record of objections.
 
 **Background.** Telling the debaters the background made no measurable difference.
 
@@ -221,7 +225,7 @@ A decision can skip the debate and vote. One agent then chooses from the finding
 
 ## 6. Next steps
 
-1. Run the private-evidence debate on more questions, with fresh findings, to see whether its lead is real.
+1. Phase 6: login and rate limiting, exact cost per decision, and a check of the full Docker setup.
 2. Record input and output tokens separately.
 
 ## 7. How to run it

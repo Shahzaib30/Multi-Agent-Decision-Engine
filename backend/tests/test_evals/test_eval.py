@@ -87,6 +87,53 @@ def test_debate_facts_ignore_the_assigned_challenge():
     assert debate_facts(debate) == {"unanimous_round_1": True, "position_changes": 1}
 
 
+class Busy:
+    """An LLM that records how many calls run at once, and can fail with a rate limit first."""
+
+    def __init__(self, failures: int = 0):
+        self.now = self.most = self.calls = 0
+        self.failures = failures
+
+    async def structured(self, schema, system, user):
+        import asyncio
+
+        self.calls += 1
+        if self.calls <= self.failures:
+            raise type("RateLimitError", (Exception,), {})("429")
+        self.now += 1
+        self.most = max(self.most, self.now)
+        await asyncio.sleep(0)
+        self.now -= 1
+        return "reply"
+
+
+async def test_requests_are_held_to_a_limit():
+    import asyncio
+
+    from evals.throttle import Throttled
+
+    busy = Busy()
+    llm = Throttled(busy, asyncio.Semaphore(2))
+    await asyncio.gather(*(llm.structured(None, "s", "u") for _ in range(7)))
+    assert busy.most == 2
+
+
+async def test_a_rate_limit_is_retried_and_other_errors_are_not():
+    import asyncio
+
+    from evals.throttle import Throttled
+
+    busy = Busy(failures=2)
+    assert await Throttled(busy, asyncio.Semaphore(2), wait=0).structured(None, "s", "u") == "reply"
+
+    class Broken:
+        async def structured(self, schema, system, user):
+            raise ValueError("bad")
+
+    with pytest.raises(ValueError):
+        await Throttled(Broken(), asyncio.Semaphore(2), wait=0).structured(None, "s", "u")
+
+
 def test_sign_test():
     assert sign_test(0, 0) == 1.0
     assert sign_test(5, 0) == pytest.approx(0.0625)

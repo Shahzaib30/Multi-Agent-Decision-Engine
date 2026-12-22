@@ -1,0 +1,64 @@
+{
+ "questions": 24,
+ "private_vs_all_evidence": {
+  "ours": 11,
+  "theirs": 4,
+  "tie": 9,
+  "p_value": 0.1185
+ },
+ "private_vs_plain": {
+  "ours": 3,
+  "theirs": 5,
+  "tie": 16,
+  "p_value": 0.7266
+ },
+ "private_vs_same_evidence": {
+  "ours": 10,
+  "theirs": 5,
+  "tie": 9,
+  "p_value": 0.3018
+ },
+ "plain_vs_same_evidence": {
+  "ours": 10,
+  "theirs": 4,
+  "tie": 10,
+  "p_value": 0.1796
+ },
+ "private_vs_control": {
+  "ours": 6,
+  "theirs": 5,
+  "tie": 13,
+  "p_value": 1.0
+ },
+ "plain_vs_control": {
+  "ours": 7,
+  "theirs": 6,
+  "tie": 11,
+  "p_value": 1.0
+ },
+ "plain": {
+  "unanimous_round_1": 20,
+  "position_changes": 3,
+  "mean_tokens": 112429
+ },
+ "private": {
+  "unanimous_round_1": 17,
+  "position_changes": 6,
+  "mean_tokens": 136000
+ },
+ "different_winner": 3,
+ "tasks": 115,
+ "failed_tasks": 0,
+ "first_set": {
+  "ours": 11,
+  "theirs": 4,
+  "tie": 9,
+  "p_value": 0.1185
+ },
+ "both_sets": {
+  "ours": 22,
+  "theirs": 8,
+  "tie": 18,
+  "p_value": 0.0161
+ }
+}

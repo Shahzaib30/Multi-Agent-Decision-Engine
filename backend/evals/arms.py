@@ -52,12 +52,17 @@ async def solo(llm: StructuredLLM, search: Search, problem: str, background: str
 
 
 async def same_evidence(
-    llm: StructuredLLM, problem: str, background: str, options: list[str], findings: list[dict]
+    llm: StructuredLLM,
+    problem: str,
+    background: str,
+    options: list[str],
+    findings: list[dict],
+    brief: str = BRIEF,
 ) -> dict:
     started = time.perf_counter()
     reply = await llm.structured(
         pick_schema(options),
-        f"You advise on a decision. Choose one of the options. {BRIEF}",
+        f"You advise on a decision. Choose one of the options. {brief}",
         f"{_problem(problem, background)}\n\nOptions: {', '.join(options)}\n\n"
         f"Findings:\n{format_findings(findings)}",
     )

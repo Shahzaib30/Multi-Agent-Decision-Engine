@@ -81,17 +81,31 @@ Next, each debater ran one web search from its own angle before the debate: evid
 | Private-evidence debate against the plain debate | 11 | 8 | 5 |
 | Plain debate against one agent with the original findings | 7 | 6 | 11 |
 
-This is the first version of the debate that came out ahead of a single agent holding the same evidence. It is not proof: 11 to 4 over 24 questions could still be chance (p = 0.12). Debaters changed position 4 times, against 0 in the plain debate, and the chosen option differed in 2 of 24 questions. It uses about 17% more tokens than the plain debate. It is off by default; turn it on with `DEBATE_PRIVATE_RESEARCH=true`.
+On those 24 questions the lead was 11 to 4, which could be chance (p = 0.12). So it was tested again on 24 fresh questions with new research, with that comparison fixed in advance, plus one control.
+
+| On 24 fresh questions | Debate wins | Agent wins | Tie |
+| --- | --- | --- | --- |
+| Private-evidence debate against one agent with all the same evidence | 11 | 4 | 9 |
+| The same, with the agent given the debate's own writing instructions (control) | 6 | 5 | 13 |
+| Plain debate against that control agent | 7 | 6 | 11 |
+| Private-evidence debate against plain debate | 3 | 5 | 16 |
+
+The 11 to 4 lead repeated exactly, and then the control explained it. The debate's final write-up follows fuller writing instructions than the single agent had been given. Once the single agent got the same instructions, the result was even. The lead came from how the answer was written, not from debating.
+
+The private-evidence debate stays in the code as an option (`DEBATE_PRIVATE_RESEARCH=true`, off by default). Debaters changed position 6 times in it against 3 in the plain debate, and it uses about 20% more tokens.
 
 Telling the debaters the background made no measurable difference (7 wins, 9 losses, 8 ties against the earlier debate without it).
 
 ### What it adds up to
 
-On these 24 questions, the value of the pipeline comes from its research and analysis. A debate over shared findings uses most of the tokens and does not improve the answer, with one model or with three. A debate where each side brings its own evidence looks better, but 24 questions are too few to be sure. Either way the debate gives a readable record of the case against the decision.
+Across 48 questions and five experiments:
 
-The debate is therefore optional. One real decision without it used 55,319 tokens, against 137,005 and 153,298 for the same question with the debate. It was not faster (112 seconds), because the research takes most of the time. That is a single run.
+- **Research and analysis are what make the answers good.** The pipeline beat a lone agent with one search about 21 times out of 24.
+- **How the final answer is written matters.** Clear writing instructions moved the judged result more than any change to the debate.
+- **Debating did not improve the answer** in any form tried: one model, three models, or each debater with its own evidence. A single agent with the same evidence and the same writing instructions does as well for a fraction of the tokens.
+- **What the debate gives** is a readable record of the case against the decision, which is why it is kept as an option and not as a fixed cost.
 
-The measurements above were taken before the debaters were given the background you type; they now get it directly. The effect of that change has not been measured.
+One real decision without the debate used 55,319 tokens, against 137,005 and 153,298 for the same question with it. It was not faster (112 seconds), because the research takes most of the time. That is a single run.
 
 ### Cost
 
@@ -100,7 +114,7 @@ The measurements above were taken before the debaters were given the background 
 | Mean tokens | 128,385 | 4,350 | 9,764, plus the research |
 | Mean seconds | 113 | 11 | 9, plus the research |
 
-Limits: one run per question, one judge model, no ground truth, and 10 analysis tasks failed across the 24 original runs. The cause was found afterwards: the reply format asked each agent for its "reasoning steps", which a safety filter on current Claude models declines. The field was renamed and a re-run of 40 tasks had no failures. The saved findings used above predate that fix. Full numbers are in [RESULTS.md](backend/evals/RESULTS.md), [RESULTS-rewrite.md](backend/evals/RESULTS-rewrite.md), [RESULTS-mixed.md](backend/evals/RESULTS-mixed.md) and [RESULTS-private.md](backend/evals/RESULTS-private.md) under `backend/evals/`, and every answer and verdict is in `backend/evals/results/`.
+Limits: one run per question, one judge model, no ground truth, and 10 analysis tasks failed across the 24 original runs. The cause was found afterwards: the reply format asked each agent for its "reasoning steps", which a safety filter on current Claude models declines. The field was renamed and a re-run of 40 tasks had no failures. The saved findings used above predate that fix. Full numbers are in [RESULTS.md](backend/evals/RESULTS.md), [RESULTS-rewrite.md](backend/evals/RESULTS-rewrite.md), [RESULTS-mixed.md](backend/evals/RESULTS-mixed.md), [RESULTS-private.md](backend/evals/RESULTS-private.md) and [RESULTS-confirmation.md](backend/evals/RESULTS-confirmation.md) under `backend/evals/`, and every answer and verdict is in `backend/evals/results/` and `backend/evals/results_confirmation/`.
 
 Run it yourself (about $0.50 a question):
 
@@ -109,6 +123,7 @@ cd backend && .venv/bin/python -m evals.run --limit 2
 cd backend && .venv/bin/python -m evals.rejudge     # after changing the synthesizer
 cd backend && .venv/bin/python -m evals.mixed       # a different model for each debater
 cd backend && .venv/bin/python -m evals.private     # each debater with its own web search
+cd backend && .venv/bin/python -m evals.confirm     # the same on 24 fresh questions, with a control
 ```
 
 ## Tech stack
@@ -178,7 +193,7 @@ frontend/src/       Pages and the debate view
 
 ## Not built yet
 
-- Proof that the debate improves answers. The private-evidence debate is the best candidate and needs more questions to confirm
+- A form of debate that improves the answer. Three were measured and none did
 - Memory of past decisions
 - Login and rate limiting (the API is open; run it locally only)
 - Monitoring

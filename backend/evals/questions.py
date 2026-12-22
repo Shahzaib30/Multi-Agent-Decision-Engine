@@ -1,5 +1,105 @@
 """The decisions used for the comparison. Each has enough background to make it specific."""
 
+# A second set, written after the first results, to confirm a result on fresh questions
+CONFIRMATION: list[tuple[str, str]] = [
+    (
+        "Should a 15-person design studio move from project-based contracts to monthly retainers?",
+        "Revenue swings by 40 percent between quarters. Four clients make up 70 percent of income. Two designers left last year citing unpredictable workloads.",
+    ),
+    (
+        "Should a regional newspaper put all its online articles behind a paywall?",
+        "1.2 million monthly visitors, 4,000 digital subscribers at $8 a month. Advertising revenue fell 25 percent in two years. A competing free site covers the same region.",
+    ),
+    (
+        "Should a 50-person software company replace its annual performance reviews with quarterly check-ins?",
+        "Managers each spend about three weeks a year on reviews. An engagement survey scored feedback quality at 2.8 out of 5. Pay rises are currently tied to the annual rating.",
+    ),
+    (
+        "Should a small online retailer switch from its own warehouse to a third-party fulfilment service?",
+        "About 3,000 orders a month, with peaks of 9,000 in November and December. The warehouse lease ends in eight months. Mispick rate is 2.1 percent.",
+    ),
+    (
+        "Should a dental practice with three dentists open a second location?",
+        "The current practice is booked five weeks ahead. One dentist plans to retire in four years. A site is available 20 minutes away in a growing suburb.",
+    ),
+    (
+        "Should our team adopt a monorepo for our 14 services?",
+        "Twelve engineers. Shared libraries are copied between repositories and drift apart. Builds are run by three different CI setups.",
+    ),
+    (
+        "Should a public library system stop charging late fees?",
+        "Late fees bring in $180,000 a year from a $14 million budget. About 18 percent of cardholders are blocked from borrowing because of unpaid fees.",
+    ),
+    (
+        "Should a mid-size law firm let associates work fully remotely?",
+        "Eighty lawyers in two cities. Associate turnover is 22 percent a year. Partners say mentoring happens in the office. The office lease runs for six more years.",
+    ),
+    (
+        "Should a mobile game studio switch its main game from paid downloads to free with in-app purchases?",
+        "The game costs $4.99 and sells about 6,000 copies a month, down from 15,000. A team of nine. The game has no multiplayer.",
+    ),
+    (
+        "Should a logistics company replace its diesel delivery vans with electric ones over the next three years?",
+        "A fleet of 120 vans averaging 140 km a day. Diesel costs have risen 30 percent in three years. The depot has grid capacity for about 40 chargers.",
+    ),
+    (
+        "Should a SaaS startup offer a permanent free tier?",
+        "Currently a 14-day trial with 11 percent converting to paid. Hosting costs about $1.40 per active user a month. Two competitors have free tiers.",
+    ),
+    (
+        "Should a university require all first-year students to live on campus?",
+        "About 2,400 first-year students and 1,900 dormitory beds. First-year dropout is 14 percent, and lower among students in dormitories. Local rents rose 20 percent in two years.",
+    ),
+    (
+        "Should a family restaurant close on Mondays and Tuesdays?",
+        "Those two days bring 11 percent of weekly revenue. Two cooks have resigned in six months citing hours. Rent is fixed regardless of opening days.",
+    ),
+    (
+        "Should our company build its own customer support chatbot or buy one from a vendor?",
+        "About 9,000 support tickets a month, 60 percent of them repeat questions. Three engineers could be spared for a quarter. Vendor quotes are near $60,000 a year.",
+    ),
+    (
+        "Should a city replace street parking on its main shopping street with bike lanes?",
+        "The street has 140 parking spaces and about 300 shops. Cycling counts doubled in four years. Shop owners are mostly opposed.",
+    ),
+    (
+        "Should a 200-person company move from a single annual planning cycle to quarterly planning?",
+        "Last year 40 percent of the annual plan was abandoned by June. Planning takes six weeks of leadership time. Sales contracts are mostly annual.",
+    ),
+    (
+        "Should a biotech startup license its lead compound to a large pharmaceutical company or run the next trial itself?",
+        "Eighteen months of cash. The next trial would cost about $30 million. One licensing offer is on the table with a modest upfront payment and milestones.",
+    ),
+    (
+        "Should a secondary school switch from printed textbooks to tablets for all students?",
+        "About 900 students. Textbooks cost roughly $95 per student a year. Around 15 percent of families have no reliable home internet.",
+    ),
+    (
+        "Should a consulting firm publish its prices on its website?",
+        "Projects range from $20,000 to $400,000. Most leads come by referral. Sales calls often end when the price is first mentioned.",
+    ),
+    (
+        "Should a hardware startup move manufacturing from a contract factory abroad to a domestic one?",
+        "About 20,000 units a year. Shipping takes six weeks and defect rates are 3.5 percent. The domestic quote is 28 percent higher per unit.",
+    ),
+    (
+        "Should an open-source project with one full-time maintainer accept a large corporate sponsor that wants a seat on its steering group?",
+        "The sponsor offers funding for two more maintainers. The project has about 400 contributors. Some long-time contributors distrust the company.",
+    ),
+    (
+        "Should a health clinic chain replace phone booking with online-only booking?",
+        "Twelve clinics. About 45 percent of bookings are by phone, and a third of patients are over 65. Phone staff cost about $400,000 a year.",
+    ),
+    (
+        "Should a 35-person company give every employee equity instead of annual cash bonuses?",
+        "Bonuses average 9 percent of salary. The company is profitable and privately held, with no sale planned. Three senior people left for startups offering equity.",
+    ),
+    (
+        "Should a regional airline drop its two least profitable routes?",
+        "The two routes lose about $2.1 million a year combined. They feed around 8 percent of passengers onto profitable routes. A public subsidy for one of them is under review.",
+    ),
+]
+
 QUESTIONS: list[tuple[str, str]] = [
     (
         "Should a solo developer build their portfolio backend with FastAPI or Django in 2027?",
