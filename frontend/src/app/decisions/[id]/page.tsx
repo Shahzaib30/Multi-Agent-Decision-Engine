@@ -35,7 +35,10 @@ export default function DecisionPage() {
 
       {(progress.options.length > 0 || progress.debate.length > 0) && (
         <section>
-          <h2>The debate</h2>
+          <h2>{progress.tally?.resolution === "no_debate" ? "The options" : "The debate"}</h2>
+          {progress.tally?.resolution === "no_debate" && (
+            <p>The debate was skipped. One agent chose from the findings.</p>
+          )}
           <Floor progress={progress} />
         </section>
       )}

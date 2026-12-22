@@ -4,6 +4,10 @@ Debate Protocol — structured multi-round argument between agents.
   Round 1:   each debater takes a position (one of the options) and argues for it
   Round 2+:  each debater must acknowledge the strongest opposing point, then rebut or concede
 
+If round 1 is unanimous there is no opposing point to acknowledge. Round 2 then becomes a
+challenge round: the critic is assigned to argue the best alternative, and the others must
+answer that argument. The critic's own position and vote are not changed by this.
+
 The acknowledgment is enforced by the reply schema: a rebuttal without one is invalid.
 """
 
@@ -30,6 +34,14 @@ DEBATERS = {
 }
 RULES = """You are in a structured debate about a decision. Argue honestly for the option you believe is
 best, not the one your role seems to expect. Keep each argument under 120 words."""
+CHALLENGER = "critic"
+CHALLENGE_RULES = """Every debater chose '{agreed}' in round 1. Agreement that nobody has tested is weak.
+For this round only, you are assigned to argue the other side. Pick the alternative with the best
+case and make that case as strongly as the findings honestly allow. Do not invent facts.
+Keep it under 120 words. This does not change your own view or your later vote."""
+ANSWER_THE_CHALLENGE = """The critic was assigned to argue for an alternative, to test the agreement.
+Treat that argument as the opposing point: acknowledge its strongest part, then say whether it
+changes your position."""
 
 
 class DebateArgument(BaseModel):
@@ -38,6 +50,13 @@ class DebateArgument(BaseModel):
     position: str
     argument: str
     acknowledged_opposing_point: str | None = None
+    stance: Literal["own", "challenge"] = "own"  # challenge: assigned to argue the other side
+
+    def as_line(self) -> str:
+        role = ", assigned to argue the other side," if self.stance == "challenge" else ""
+        return (
+            f"[round {self.round}] {self.agent_type}{role} for '{self.position}': {self.argument}"
+        )
 
 
 class DebateTranscript(BaseModel):
@@ -46,15 +65,25 @@ class DebateTranscript(BaseModel):
     tokens: int = 0
 
     def as_text(self) -> str:
-        return "\n".join(
-            f"[round {a.round}] {a.agent_type} for '{a.position}': {a.argument}"
-            for r in self.rounds
-            for a in r
-        )
+        return "\n".join(a.as_line() for r in self.rounds for a in r)
+
+    def agreed_option(self) -> str | None:
+        """The option every debater chose in round 1, if they all chose the same one."""
+        chosen = {a.position for a in self.rounds[0]} if self.rounds else set()
+        return chosen.pop() if len(chosen) == 1 else None
 
 
 def argument_schema(options: list[str]) -> type[BaseModel]:
-    return create_model("Argument", position=(Literal[tuple(options)], ...), argument=(str, Field(min_length=1)))
+    return create_model(
+        "Argument", position=(Literal[tuple(options)], ...), argument=(str, Field(min_length=1))
+    )
+
+
+def challenge_schema(options: list[str], agreed: str) -> type[BaseModel]:
+    alternatives = tuple(o for o in options if o != agreed)
+    return create_model(
+        "Challenge", position=(Literal[alternatives], ...), argument=(str, Field(min_length=1))
+    )
 
 
 def rebuttal_schema(options: list[str]) -> type[BaseModel]:
@@ -69,17 +98,69 @@ def rebuttal_schema(options: list[str]) -> type[BaseModel]:
 
 
 class DebateProtocol:
-    def __init__(self, llm: StructuredLLM, num_rounds: int = 2):
+    def __init__(
+        self,
+        llm: StructuredLLM,
+        num_rounds: int = 2,
+        voices: dict[str, StructuredLLM] | None = None,
+    ):
+        """voices: debaters that speak through their own model instead of `llm`."""
+        unknown = set(voices or {}) - set(DEBATERS)
+        if unknown:
+            raise ValueError(f"No such debater: {', '.join(sorted(unknown))}")
         self._llm = llm
+        self._voices = voices or {}
         self.num_rounds = num_rounds
+
+    def voice(self, agent: str) -> StructuredLLM:
+        return self._voices.get(agent, self._llm)
 
     async def run(
         self, problem: str, options: list[str], evidence: list[AgentResult], emit: Emit = silent
     ) -> DebateTranscript:
         transcript = DebateTranscript()
-        for _ in range(self.num_rounds):
-            await self.play_round(transcript, problem, options, evidence, emit)
+        await self.play_round(transcript, problem, options, evidence, emit)
+        for _ in range(self.num_rounds - 1):
+            agreed = transcript.agreed_option() if len(transcript.rounds) == 1 else None
+            if not agreed or not await self._challenge_round(
+                transcript, problem, options, evidence, emit, agreed
+            ):
+                await self.play_round(transcript, problem, options, evidence, emit)
         return transcript
+
+    async def _challenge_round(
+        self,
+        transcript: DebateTranscript,
+        problem: str,
+        options: list[str],
+        evidence: list[AgentResult],
+        emit: Emit,
+        agreed: str,
+    ) -> bool:
+        """The critic argues the best alternative, then the others answer. False if it could not."""
+        number = len(transcript.rounds) + 1
+        try:
+            reply = await self.voice(CHALLENGER).structured(
+                challenge_schema(options, agreed),
+                f"{DEBATERS[CHALLENGER]}\n{CHALLENGE_RULES.format(agreed=agreed)}",
+                self._prompt(transcript, problem, options, evidence),
+            )
+        except LLMOutputError:
+            return False
+        transcript.tokens += reply.tokens
+        challenge = DebateArgument(
+            agent_type=CHALLENGER, round=number, stance="challenge", **reply.value.model_dump()
+        )
+        emit("debate_round", CHALLENGER, challenge.model_dump())
+        transcript.rounds.append([challenge])  # visible to the debaters who answer it
+
+        others = [agent for agent in DEBATERS if agent != CHALLENGER]
+        answers = await self._speeches(
+            transcript, number, others, problem, options, evidence, emit, ANSWER_THE_CHALLENGE
+        )
+        transcript.rounds[-1].extend(answers)
+        transcript.final_positions.update({a.agent_type: a.position for a in answers})
+        return True
 
     async def play_round(
         self,
@@ -92,22 +173,49 @@ class DebateProtocol:
     ) -> None:
         """Add one round to the transcript. An agent whose reply fails keeps its last position."""
         number = len(transcript.rounds) + 1
-        schema = rebuttal_schema(options) if number > 1 else argument_schema(options)
-        prompt = "\n\n".join(
-            part
-            for part in (
-                f"Decision problem: {problem}",
-                f"Options: {', '.join(options)}",
-                "Findings:\n" + format_findings([r.model_dump() for r in evidence]),
-                "Debate so far:\n" + transcript.as_text() if number > 1 else "",
-                instruction,
-            )
-            if part
+        spoken = await self._speeches(
+            transcript, number, list(DEBATERS), problem, options, evidence, emit, instruction
         )
+        transcript.rounds.append(spoken)
+        transcript.final_positions.update({a.agent_type: a.position for a in spoken})
+
+    @staticmethod
+    def _prompt(
+        transcript: DebateTranscript,
+        problem: str,
+        options: list[str],
+        evidence: list[AgentResult],
+        instruction: str = "",
+    ) -> str:
+        parts = (
+            f"Decision problem: {problem}",
+            f"Options: {', '.join(options)}",
+            "Findings:\n" + format_findings([r.model_dump() for r in evidence]),
+            "Debate so far:\n" + transcript.as_text() if transcript.rounds else "",
+            instruction,
+        )
+        return "\n\n".join(part for part in parts if part)
+
+    async def _speeches(
+        self,
+        transcript: DebateTranscript,
+        number: int,
+        speakers: list[str],
+        problem: str,
+        options: list[str],
+        evidence: list[AgentResult],
+        emit: Emit,
+        instruction: str,
+    ) -> list[DebateArgument]:
+        """One argument from each speaker, in parallel. Speakers whose reply fails are left out."""
+        schema = rebuttal_schema(options) if number > 1 else argument_schema(options)
+        prompt = self._prompt(transcript, problem, options, evidence, instruction)
 
         async def speak(agent: str) -> DebateArgument | None:
             try:
-                reply = await self._llm.structured(schema, f"{DEBATERS[agent]}\n{RULES}", prompt)
+                reply = await self.voice(agent).structured(
+                    schema, f"{DEBATERS[agent]}\n{RULES}", prompt
+                )
             except LLMOutputError:
                 return None
             transcript.tokens += reply.tokens
@@ -116,6 +224,4 @@ class DebateProtocol:
             emit("debate_round", agent, argument.model_dump())
             return argument
 
-        spoken = [a for a in await asyncio.gather(*map(speak, DEBATERS)) if a]
-        transcript.rounds.append(spoken)
-        transcript.final_positions.update({a.agent_type: a.position for a in spoken})
+        return [a for a in await asyncio.gather(*map(speak, speakers)) if a]

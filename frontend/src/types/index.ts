@@ -35,6 +35,7 @@ export interface Argument {
   position: string;
   argument: string;
   acknowledged_opposing_point: string | null;
+  stance?: "own" | "challenge";   // challenge: assigned to argue the other side
 }
 
 export interface Ballot {
@@ -48,7 +49,7 @@ export interface VoteTally {
   scores: Record<string, number>;
   options: string[];
   ballots: Ballot[];
-  resolution: "decisive" | "tiebreak_round" | "escalated";
+  resolution: "decisive" | "tiebreak_round" | "escalated" | "no_debate";
 }
 
 export interface Review {

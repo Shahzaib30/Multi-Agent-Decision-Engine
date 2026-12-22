@@ -12,7 +12,7 @@ from app.agents.research_agent import ResearchAgent, Search
 from app.agents.risk_agent import RiskAgent
 from app.agents.synthesizer_agent import SynthesizerAgent
 from app.communication.schemas import EventType
-from app.consensus.debate_protocol import Emit
+from app.consensus.debate_protocol import DebateArgument, Emit
 from app.consensus.engine import ConsensusEngine
 from app.llm import StructuredLLM
 from app.orchestration.graph.edges import gate_reasons
@@ -31,9 +31,11 @@ def _emitter() -> Emit:
 
 
 class Nodes:
-    def __init__(self, llm: StructuredLLM, search: Search):
+    def __init__(
+        self, llm: StructuredLLM, search: Search, voices: dict[str, StructuredLLM] | None = None
+    ):
         self._decomposer = TaskDecomposer(llm)
-        self._consensus = ConsensusEngine(llm)
+        self._consensus = ConsensusEngine(llm, voices=voices)
         self._synthesizer = SynthesizerAgent(llm)
         self._agents: dict[str, BaseAgent] = {
             "research": ResearchAgent(llm, search),
@@ -50,7 +52,11 @@ class Nodes:
         result = await self._decomposer.decompose(state["problem"], context)
         plan = result.value.model_dump()
         _emitter()(EventType.PLAN_READY, None, plan)
-        return {"options": plan["options"], "task_plan": plan["tasks"], "tokens_used": result.tokens}
+        return {
+            "options": plan["options"],
+            "task_plan": plan["tasks"],
+            "tokens_used": result.tokens,
+        }
 
     async def run_agents(self, state: DecisionState) -> dict:
         """task_plan → agent_results. Tasks that do not depend on each other run concurrently."""
@@ -58,7 +64,11 @@ class Nodes:
         done: dict[str, AgentResult] = {}
 
         async def run_task(task: SubTask) -> None:
-            emit(EventType.AGENT_STARTED, task.type, {"task_id": task.task_id, "task": task.description})
+            emit(
+                EventType.AGENT_STARTED,
+                task.type,
+                {"task_id": task.task_id, "task": task.description},
+            )
             context = {
                 "problem": state["problem"],
                 "options": state["options"],
@@ -88,9 +98,15 @@ class Nodes:
     async def consensus(self, state: DecisionState) -> dict:
         """agent_results → debate_transcript, vote_tally, confidence_score"""
         emit = _emitter()
-        outcome = await self._consensus.run(
-            state["problem"], state["options"], _successful(state), emit
-        )
+        # Decisions checkpointed before this setting existed have no "debate" key
+        if state.get("debate", True):
+            outcome = await self._consensus.run(
+                _brief(state), state["options"], _successful(state), emit
+            )
+        else:
+            outcome = await self._consensus.choose(
+                _brief(state), state["options"], _successful(state)
+            )
         tally = {
             **outcome.tally.model_dump(mode="json"),
             "options": state["options"],
@@ -109,12 +125,9 @@ class Nodes:
 
     async def synthesize(self, state: DecisionState) -> dict:
         """winning option + evidence → the written decision"""
-        debate = "\n".join(
-            f"[round {a['round']}] {a['agent_type']} for '{a['position']}': {a['argument']}"
-            for a in state["debate_transcript"]
-        )
+        debate = "\n".join(DebateArgument(**a).as_line() for a in state["debate_transcript"])
         result = await self._synthesizer.write(
-            state["problem"], state["vote_tally"]["winner"], _successful(state), debate
+            _brief(state), state["vote_tally"]["winner"], _successful(state), debate
         )
         return {
             "final_decision": result.value.decision,
@@ -131,6 +144,12 @@ class Nodes:
             "human_approved": False,
             "reviewer_notes": [*state["reviewer_notes"], answer.get("notes") or "No reason given"],
         }
+
+
+def _brief(state: DecisionState) -> str:
+    """The problem with the background the person gave, for prompts after the research stage."""
+    background = "; ".join(str(v) for v in state["context"].values() if v)
+    return state["problem"] + (f"\nBackground: {background}" if background else "")
 
 
 def _successful(state: DecisionState) -> list[AgentResult]:

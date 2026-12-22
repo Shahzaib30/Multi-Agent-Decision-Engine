@@ -17,7 +17,9 @@ def follow(client, trace_id) -> list[dict]:
     events = []
     with client.websocket_connect(f"/api/v1/ws/{trace_id}") as ws:
         while not events or events[-1]["event_type"] not in (
-            "decision_stored", "error", "human_gate_fired",
+            "decision_stored",
+            "error",
+            "human_gate_fired",
         ):
             events.append(ws.receive_json())
     return events
@@ -50,7 +52,9 @@ def test_a_risky_decision_waits_for_review(make_client):
     trace_id = submit(client)
     assert follow(client, trace_id)[-1]["event_type"] == "human_gate_fired"
 
-    review = client.post(f"/api/v1/decisions/{trace_id}/review", json={"approved": True, "reviewer": "sam"})
+    review = client.post(
+        f"/api/v1/decisions/{trace_id}/review", json={"approved": True, "reviewer": "sam"}
+    )
     assert review.status_code == 202
     again = client.post(f"/api/v1/decisions/{trace_id}/review", json={"approved": True})
     assert again.status_code == 409
@@ -73,9 +77,28 @@ def test_the_list_is_newest_first_with_a_total(client):
 def test_the_real_world_outcome_can_be_recorded(client):
     trace_id = submit(client)
     follow(client, trace_id)
-    resp = client.post(f"/api/v1/decisions/{trace_id}/outcome", json={"outcome": "Sold out in a week"})
+    resp = client.post(
+        f"/api/v1/decisions/{trace_id}/outcome", json={"outcome": "Sold out in a week"}
+    )
     assert resp.status_code == 204
-    assert client.get(f"/api/v1/decisions/{trace_id}").json()["real_world_outcome"] == "Sold out in a week"
+    assert (
+        client.get(f"/api/v1/decisions/{trace_id}").json()["real_world_outcome"]
+        == "Sold out in a week"
+    )
+
+
+def test_a_decision_can_be_submitted_without_debate(make_client):
+    choose = {"choice": "Launch", "confidence": 0.9}
+    client = make_client(scripted_llm(risk_score=2, confidence=0.9, Choice=lambda s, u: choose))
+    resp = client.post(
+        "/api/v1/decisions/", json={"problem": "Should we launch this year?", "debate": False}
+    )
+    trace_id = resp.json()["trace_id"]
+    follow(client, trace_id)
+    body = client.get(f"/api/v1/decisions/{trace_id}").json()
+    assert body["debate_transcript"] == []
+    assert body["vote_tally"]["resolution"] == "no_debate"
+    assert body["status"] == "completed"
 
 
 def test_unknown_decisions_are_404(client):

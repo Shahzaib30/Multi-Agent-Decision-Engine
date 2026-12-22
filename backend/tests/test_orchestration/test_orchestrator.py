@@ -58,7 +58,10 @@ async def test_a_paused_run_opens_a_review_and_approval_completes_it(store):
     await o.resume("d1", True, "fine")
     d = await store.get("d1")
     assert (d.status, d.human_approved) == ("completed", True)
-    assert (d.human_gate_reviews[0].outcome, d.human_gate_reviews[0].reviewer_id) == ("approved", "sam")
+    assert (d.human_gate_reviews[0].outcome, d.human_gate_reviews[0].reviewer_id) == (
+        "approved",
+        "sam",
+    )
 
 
 async def test_only_one_reviewer_can_claim_a_review(store):
@@ -108,7 +111,7 @@ async def test_a_run_cut_off_by_a_crash_continues_from_its_last_step(store):
     await restarted.recover()
     await restarted.wait_idle()
     assert (await store.get("d1")).status == "completed"
-    assert llm.prompts("DecisionPlan") == []   # planning and agents were not paid for twice
+    assert llm.prompts("DecisionPlan") == []  # planning and agents were not paid for twice
     assert llm.prompts("Finding") == []
 
 

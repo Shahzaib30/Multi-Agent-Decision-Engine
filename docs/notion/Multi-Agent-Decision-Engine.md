@@ -1,6 +1,6 @@
 # Multi-Agent-Decision-Engine
 
-Status on 17 December 2026: the backend works in tests with scripted AI replies. The frontend is written but has not been checked in a browser. No run with the real AI yet.
+Status on 22 December 2026: the whole app works end to end with the real AI (Claude Sonnet 5.5) and live web search, and has been checked in a browser. The main open question is whether the debate improves the answer.
 
 ## 1. What this project is
 
@@ -83,7 +83,7 @@ Tests were written before the code in steps 2 to 4.
 | Part | Choice | Why |
 | --- | --- | --- |
 | Workflow | LangGraph | Saves progress at each step and can pause for a person |
-| AI model | DeepSeek (`deepseek-flash`) | The key available now; the provider can be changed in settings |
+| AI model | Claude Sonnet 5.5 | Chosen by the owner; DeepSeek also works and the provider is a setting |
 | Web search | Tavily | Simple search API made for AI apps |
 | API | FastAPI with WebSocket | Handles background work and live updates |
 | Database | PostgreSQL | Stores decisions and LangGraph checkpoints |
@@ -145,51 +145,85 @@ MADE/               Obsidian notes (describe the old design)
 - [x] All five agents
 - [x] Task planning and parallel execution
 - [x] Debate, voting and tiebreak round
+- [x] Challenge round: when all agents agree, the Critic must argue the best alternative
 - [x] Human review with one retry
 - [x] Saving, listing and reading decisions
 - [x] Live updates over WebSocket
-- [x] Crash recovery
-- [x] 65 automated tests passing
+- [x] Crash recovery, tested by killing the server during a debate
+- [x] Runs on Claude Sonnet 5.5 with live Tavily search
+- [x] Frontend checked in Chrome from start to finish, on desktop and phone width
+- [x] 76 automated tests passing, linter clean
+- [x] README and docs rewritten to match what exists
 
-Crash recovery was tested on a real Postgres. The server was killed in the middle of a debate. After a restart the decision finished without repeating the planning or research.
+### What real runs showed (22 December 2026)
+
+Five questions were run before and after the challenge round was added, ten real runs in total.
+
+| | Before | After |
+| --- | --- | --- |
+| Runs where all agents agreed in round 1 | 4 of 5 | 5 of 5 |
+| Agents that changed position during a debate | 0 | 0 |
+| Tokens per decision | 128K to 192K | 125K to 179K |
+| Time per decision | 89 to 209 s | 87 to 290 s |
+
+The challenge round works as built: the Critic made a specific case for another option each time, and the other agents answered it specifically. It did not change any vote. The debate currently documents a decision more than it changes one.
+
+One real bug was found and fixed: an analysis task spent its whole output limit on thinking and returned nothing. The limit was raised from 8,192 to 16,000 and that failure now reports its real cause.
+
+### Debate against a single agent (22 December 2026)
+
+24 questions, answers by Claude Sonnet 5.5, judged blind by Claude Opus 5.5 in both orders.
+
+| Full pipeline compared with | Wins | Loses | Tie |
+| --- | --- | --- | --- |
+| One agent with one web search | 21 | 3 | 0 |
+| One agent given the same findings, no debate | 2 | 13 | 9 |
+
+The research stage clearly helps. The debate and vote do not add anything measurable yet: the debaters agreed from round 1 in 21 of 24 debates and never changed position. Much of the loss was the final write-up, which referred to the debate the reader never saw.
+
+After the synthesizer was changed to write for a reader who has not seen the debate, the same saved runs were judged again: 6 wins, 6 losses and 12 ties against the single agent with the same findings. The debate now matches a single well-informed agent and does not beat it. The new write-ups are about 14% longer, which may explain part of the gain.
+
+### A different model for each debater (22 December 2026)
+
+The debate was run again on the same findings with reasoning on Claude Sonnet 5.5, risk on Claude Opus 5.5 and critic on DeepSeek. Agreement in round 1 fell from 21 to 19 of 24 debates, and debaters changed position 4 times instead of 0. The final option changed in 1 of 24 questions. Against the one-model debate the result was 4 wins, 5 losses and 15 ties, so the answers were not better.
+
+Conclusion so far: the research and analysis stage is what makes the pipeline better than one agent. The debate and vote use most of the tokens and do not improve the answer. They do give a readable record of the case against a decision.
+
+### The debate is now optional (22 December 2026)
+
+A decision can skip the debate and vote. One agent then chooses from the findings. One real run without the debate used 55,319 tokens, against about 137,000 to 153,000 for the same question with it. It took the same time, because the research is the slow part. The debaters and the synthesizer now also receive the background the user types, which they did not before.
 
 ### Written but not checked
 
-- [ ] Frontend: passes type checks, but the production build has not finished and no page has been opened in a browser
-- [ ] DeepSeek and Tavily: connected in code, never called for real. All tests use scripted AI replies
 - [ ] Slack message when a review is needed
-- [ ] Docker setup for the whole app
+- [ ] Docker setup for the whole app (only the Postgres container has been used)
 
 ### Not built
 
 - [ ] Memory of past decisions (Chroma)
 - [ ] Login and rate limiting
-- [ ] Code execution, calculator and document tools
-- [ ] Monitoring (OpenTelemetry, Prometheus, Grafana)
+- [ ] Monitoring
 - [ ] Time limit on human reviews
+- [ ] Separate input and output token counts, needed for exact cost
 
 ### Known issues
 
-- The keys file is named `env` and must be `.env`. `TAVILY_KEY` inside it must be `TAVILY_API_KEY`.
-- The linter reports 88 issues.
-- The README, docs and Obsidian notes describe the old design and claim features that do not exist yet.
-- None of the new work is committed to git.
+- The Obsidian notes in `MADE/` still describe the original design.
+- Results vary between runs: the same question can get different options.
 
 ## 6. Next steps
 
-1. Fix the keys file and run a real decision with DeepSeek and Tavily
-2. Finish the frontend build and check every page in a browser
-3. Clean up the linter issues and update the README
-4. Commit the work
-5. Compare a single agent with the full debate on 20 to 30 questions, to see whether the debate really helps
-6. Use recorded real-life outcomes to give more accurate agents a stronger vote
+1. Redesign the debate so debaters get different information, not only different roles, and measure it again.
+2. Measure the debate again now that debaters get the background directly.
+3. Find out why 10 analysis tasks failed across the 24 runs. The comparison did not save their errors.
+4. Record input and output tokens separately.
 
 ## 7. How to run it
 
 Needs Docker, Python 3.12 or newer, uv and Node.
 
 ```bash
-# from the project root, after fixing the keys file
+# from the project root, after copying .env.example to .env and adding keys
 docker compose up -d postgres
 
 cd backend
@@ -207,4 +241,4 @@ npm run dev                                  # http://localhost:3000
 .venv/bin/python -m pytest
 ```
 
-Another program was using port 3000 on this computer on 17 December. If it still is, Next.js offers another port. Add that address to `CORS_ORIGINS` in `.env`, or the pages cannot reach the API.
+If port 3000 is in use, Next.js offers another port. Add that address to `CORS_ORIGINS` in `.env`, or the pages cannot reach the API.

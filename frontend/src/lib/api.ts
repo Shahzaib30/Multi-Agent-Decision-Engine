@@ -22,8 +22,13 @@ async function request<T>(path: string, body?: object): Promise<T> {
 }
 
 export const api = {
-  submit: (problem: string, context: object, requireApproval: boolean) =>
-    request<{ trace_id: string }>("/", { problem, context, require_human_approval: requireApproval }),
+  submit: (problem: string, context: object, requireApproval: boolean, debate: boolean) =>
+    request<{ trace_id: string }>("/", {
+      problem,
+      context,
+      require_human_approval: requireApproval,
+      debate,
+    }),
   list: () => request<{ decisions: DecisionSummary[]; total: number }>("/?limit=50"),
   get: (id: string) => request<DecisionDetail>(`/${id}`),
   review: (id: string, approved: boolean, notes: string) =>

@@ -20,6 +20,7 @@ class Resolution(StrEnum):
     DECISIVE = "decisive"
     TIEBREAK = "tiebreak_round"
     ESCALATED = "escalated"
+    NO_DEBATE = "no_debate"  # one agent chose directly
 
 
 class ConsensusOutcome(BaseModel):
@@ -31,9 +32,13 @@ class ConsensusOutcome(BaseModel):
 
 
 class ConsensusEngine:
-    def __init__(self, llm: StructuredLLM, voting: VotingMechanism | None = None):
-        self._llm = llm
-        self._debate = DebateProtocol(llm)
+    def __init__(
+        self,
+        llm: StructuredLLM,
+        voting: VotingMechanism | None = None,
+        voices: dict[str, StructuredLLM] | None = None,
+    ):
+        self._debate = DebateProtocol(llm, voices=voices)
         self._voting = voting or VotingMechanism()
 
     async def run(
@@ -61,6 +66,39 @@ class ConsensusEngine:
             tokens=transcript.tokens + vote_tokens,
         )
 
+    async def choose(
+        self, problem: str, options: list[str], evidence: list[AgentResult]
+    ) -> ConsensusOutcome:
+        """No debate and no vote: the reasoning agent picks an option from the findings."""
+        schema = create_model(
+            "Choice",
+            choice=(Literal[tuple(options)], ...),  # type: ignore[misc]
+            confidence=(float, Field(ge=0, le=1, description="How sure you are of this choice")),
+        )
+        prompt = (
+            f"Choose the best option.\n\nDecision problem: {problem}\n\n"
+            f"Options: {', '.join(options)}\n\n"
+            f"Findings:\n{format_findings([r.model_dump() for r in evidence])}"
+        )
+        reply = await self._debate.voice("reasoning").structured(
+            schema, DEBATERS["reasoning"], prompt
+        )
+        picked = reply.value.model_dump()
+        tally = VoteTally(
+            winner=picked["choice"],
+            scores={},
+            strategy_used=self._voting.strategy,
+            confidence=picked["confidence"],
+            is_decisive=True,
+        )
+        return ConsensusOutcome(
+            transcript=DebateTranscript(),
+            ballots=[],
+            tally=tally,
+            resolution=Resolution.NO_DEBATE,
+            tokens=reply.tokens,
+        )
+
     async def _vote(
         self,
         problem: str,
@@ -72,10 +110,13 @@ class ConsensusEngine:
         schema = create_model(
             "Ballot",
             ranked_options=(
-                list[Literal[tuple(options)]],   # type: ignore[misc]
+                list[Literal[tuple(options)]],  # type: ignore[misc]
                 Field(min_length=1, description="Every option, best first"),
             ),
-            confidence=(float, Field(ge=0, le=1, description="How sure you are of your first choice")),
+            confidence=(
+                float,
+                Field(ge=0, le=1, description="How sure you are of your first choice"),
+            ),
         )
         prompt = (
             f"The debate is over. Rank every option from best to worst.\n\nDecision problem: {problem}\n\n"
@@ -86,12 +127,16 @@ class ConsensusEngine:
 
         async def cast(agent: str) -> tuple[VoteBallot, int] | None:
             try:
-                reply = await self._llm.structured(schema, DEBATERS[agent], prompt)
+                reply = await self._debate.voice(agent).structured(schema, DEBATERS[agent], prompt)
             except LLMOutputError:
                 return None
             fields = reply.value.model_dump()
-            ranking = list(dict.fromkeys(fields["ranked_options"] + options))   # dedupe, then fill gaps
-            ballot = VoteBallot(agent_type=agent, ranked_options=ranking, confidence=fields["confidence"])
+            ranking = list(
+                dict.fromkeys(fields["ranked_options"] + options)
+            )  # dedupe, then fill gaps
+            ballot = VoteBallot(
+                agent_type=agent, ranked_options=ranking, confidence=fields["confidence"]
+            )
             emit("vote_cast", agent, ballot.model_dump())
             return ballot, reply.tokens
 

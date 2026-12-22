@@ -12,7 +12,7 @@ from enum import StrEnum
 
 from pydantic import BaseModel
 
-DECISIVE_MARGIN = 0.15   # winner must lead the runner-up by 15% of its own score
+DECISIVE_MARGIN = 0.15  # winner must lead the runner-up by 15% of its own score
 
 
 class VotingStrategy(StrEnum):
@@ -23,8 +23,8 @@ class VotingStrategy(StrEnum):
 
 class VoteBallot(BaseModel):
     agent_type: str
-    ranked_options: list[str]   # most preferred → least preferred
-    confidence: float           # agent's confidence in its top choice, 0–1
+    ranked_options: list[str]  # most preferred → least preferred
+    confidence: float  # agent's confidence in its top choice, 0–1
 
 
 class VoteTally(BaseModel):
@@ -32,7 +32,7 @@ class VoteTally(BaseModel):
     scores: dict[str, float]
     strategy_used: VotingStrategy
     confidence: float
-    is_decisive: bool           # False → the consensus engine runs a tiebreak round
+    is_decisive: bool  # False → the consensus engine runs a tiebreak round
 
 
 class VotingMechanism:
@@ -64,7 +64,11 @@ class VotingMechanism:
         if self.strategy is VotingStrategy.MAJORITY:
             return 1.0 if rank == 0 else 0.0
         points = float(top - rank)
-        return points * ballot.confidence if self.strategy is VotingStrategy.CONFIDENCE_BORDA else points
+        return (
+            points * ballot.confidence
+            if self.strategy is VotingStrategy.CONFIDENCE_BORDA
+            else points
+        )
 
 
 def _confidence(winner: str, ballots: list[VoteBallot]) -> float:

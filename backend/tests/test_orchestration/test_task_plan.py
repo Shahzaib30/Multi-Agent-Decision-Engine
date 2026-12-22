@@ -48,7 +48,10 @@ def test_a_plan_that_cannot_run_fails_schema_validation_so_the_llm_retries():
 async def test_a_plan_without_a_risk_task_gets_one():
     plan = {"options": ["x", "y"], "tasks": [task("a").model_dump()]}
     result = await TaskDecomposer(FakeLLM(DecisionPlan=lambda s, u: plan)).decompose("p", {})
-    assert [(t.type, t.depends_on) for t in result.value.tasks] == [("research", []), ("risk", ["a"])]
+    assert [(t.type, t.depends_on) for t in result.value.tasks] == [
+        ("research", []),
+        ("risk", ["a"]),
+    ]
 
 
 def test_duplicate_task_ids_are_rejected():

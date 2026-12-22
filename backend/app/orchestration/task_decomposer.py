@@ -13,7 +13,7 @@ class SubTask(BaseModel):
     task_id: str
     type: TaskType
     description: str
-    depends_on: list[str] = []   # task_ids that must complete first
+    depends_on: list[str] = []  # task_ids that must complete first
 
 
 class DecisionPlan(BaseModel):

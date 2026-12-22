@@ -49,6 +49,17 @@ class LLM:
             reply = await self._model.ainvoke(messages)
             tokens += (reply.usage_metadata or {}).get("total_tokens", 0)
             text = reply.text if isinstance(reply.text, str) else reply.text()
+            stopped = (reply.response_metadata or {}).get("stop_reason")
+            if stopped == "max_tokens":
+                # Asking again would hit the same limit, so fail now with the real cause
+                raise LLMOutputError(
+                    f"The model ran out of output tokens before finishing its {schema.__name__}. "
+                    "Raise LLM_MAX_TOKENS."
+                )
+            if stopped == "refusal":
+                raise LLMOutputError(
+                    f"The model declined to answer this {schema.__name__} request."
+                )
             try:
                 value = schema.model_validate_json(_extract_json(text))
                 return LLMResult(value=value, tokens=tokens)
@@ -67,22 +78,33 @@ def _extract_json(text: str) -> str:
     return text[start : end + 1] if start != -1 and end > start else text
 
 
+def make_llm(provider: str, model: str) -> LLM:
+    settings = get_settings()
+    api_key = getattr(settings, f"{provider}_api_key", "")
+    if not api_key:
+        raise RuntimeError(
+            f"{provider.upper()}_API_KEY is not set. Add it to .env in the project root."
+        )
+    options: dict[str, Any] = {"max_tokens": settings.llm_max_tokens, "timeout": 120}
+    if provider != "anthropic":
+        # Current Claude models reject temperature; they are steered by effort instead
+        options["temperature"] = settings.llm_temperature
+    chat = init_chat_model(model, model_provider=provider, api_key=api_key, **options)
+    if provider == "deepseek":
+        chat = chat.bind(response_format={"type": "json_object"})
+    return LLM(chat)
+
+
 @lru_cache
 def get_llm() -> LLM:
     settings = get_settings()
-    api_key = getattr(settings, f"{settings.llm_provider}_api_key", "")
-    if not api_key:
-        raise RuntimeError(
-            f"{settings.llm_provider.upper()}_API_KEY is not set. Add it to .env in the project root."
-        )
-    model = init_chat_model(
-        settings.llm_model,
-        model_provider=settings.llm_provider,
-        api_key=api_key,
-        temperature=settings.llm_temperature,
-        max_tokens=settings.llm_max_tokens,
-        timeout=120,
-    )
-    if settings.llm_provider == "deepseek":
-        model = model.bind(response_format={"type": "json_object"})
-    return LLM(model)
+    return make_llm(settings.llm_provider, settings.llm_model)
+
+
+def debater_llms() -> dict[str, LLM]:
+    """The debaters given their own model in DEBATER_MODELS. The rest use get_llm()."""
+    llms = {}
+    for agent, spec in get_settings().debater_models.items():
+        provider, _, model = spec.partition(":")
+        llms[agent] = make_llm(provider, model)
+    return llms

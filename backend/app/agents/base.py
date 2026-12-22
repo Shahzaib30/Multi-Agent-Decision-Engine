@@ -13,8 +13,8 @@ class AgentResult(BaseModel):
     agent_type: str
     task_id: str
     output: str
-    confidence: float           # 0.0 – 1.0
-    risk_score: float | None = None   # 0 – 10, set by the risk agent only
+    confidence: float  # 0.0 – 1.0
+    risk_score: float | None = None  # 0 – 10, set by the risk agent only
     sources: list[str] = []
     reasoning_steps: list[str] = []
     tool_calls: list[dict] = []
@@ -44,13 +44,19 @@ class BaseAgent(ABC):
     def __init__(self, llm: StructuredLLM):
         self._llm = llm
 
-    async def run(self, task_id: str, task_description: str, context: dict[str, Any]) -> AgentResult:
+    async def run(
+        self, task_id: str, task_description: str, context: dict[str, Any]
+    ) -> AgentResult:
         started = time.perf_counter()
         try:
             result = await self._execute(task_id, task_description, context)
         except LLMOutputError as exc:
             result = AgentResult(
-                agent_type=self.agent_type, task_id=task_id, output="", confidence=0.0, error=str(exc)
+                agent_type=self.agent_type,
+                task_id=task_id,
+                output="",
+                confidence=0.0,
+                error=str(exc),
             )
         result.duration_seconds = round(time.perf_counter() - started, 2)
         return result

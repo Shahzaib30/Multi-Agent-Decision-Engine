@@ -19,7 +19,9 @@ async def decision_stream(websocket: WebSocket, trace_id: str) -> None:
             decision = await orchestrator.store.get(trace_id)
             if decision is None or decision.status not in ("processing", "awaiting_human"):
                 kind = EventType.DECISION_STORED if decision else EventType.ERROR
-                payload = {"status": decision.status} if decision else {"message": "Decision not found"}
+                payload = (
+                    {"status": decision.status} if decision else {"message": "Decision not found"}
+                )
                 event = BusEvent(trace_id=trace_id, event_type=kind, payload=payload)
                 await websocket.send_json(event.model_dump(mode="json"))
                 await websocket.close()

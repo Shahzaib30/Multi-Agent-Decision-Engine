@@ -3,14 +3,15 @@ Tool Registry — central catalog of typed tools available to all agents.
 Every tool has a name, description, JSON Schema for inputs, and a callable.
 """
 
-from typing import Callable, Any
+from collections.abc import Callable
+
 from pydantic import BaseModel
 
 
 class ToolDefinition(BaseModel):
     name: str
     description: str
-    input_schema: dict       # JSON Schema
+    input_schema: dict  # JSON Schema
     cost_per_call: float = 0.0
     rate_limit_per_minute: int = 60
 

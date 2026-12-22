@@ -2,8 +2,8 @@
 
 from functools import lru_cache
 from pathlib import Path
-from pydantic_settings import BaseSettings, SettingsConfigDict
 
+from pydantic_settings import BaseSettings, SettingsConfigDict
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 
@@ -13,12 +13,14 @@ class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=PROJECT_ROOT / ".env", extra="ignore")
 
     # LLM
-    llm_provider: str = "deepseek"   # any langchain init_chat_model provider
+    llm_provider: str = "deepseek"  # any langchain init_chat_model provider
     llm_model: str = "deepseek-flash"
     llm_temperature: float = 0.1
-    llm_max_tokens: int = 8192
+    llm_max_tokens: int = 16000  # includes the model's thinking, not only its answer
     deepseek_api_key: str = ""
     anthropic_api_key: str = ""
+    # Debaters that use a different model, as JSON: {"risk": "anthropic:claude-opus-5-5"}
+    debater_models: dict[str, str] = {}
 
     # Database
     database_url: str = "postgresql+psycopg://made:made@localhost:5432/made_db"

@@ -1,27 +1,53 @@
-# Setup Guide
+# Setup
 
-## Prerequisites
-- Docker + Docker Compose
-- Python 3.11+
-- Node.js 20+
-- API keys (see .env.example)
+## You need
 
-## Quick start
+- Docker with Docker Compose
+- Python 3.12 or newer, and [uv](https://docs.astral.sh/uv/)
+- Node.js 20 or newer
+- An Anthropic API key (or a DeepSeek key) and a Tavily key
+
+## Steps
+
 ```bash
-cp .env.example .env
-# fill in your API keys in .env
-make dev
+cp .env.example .env      # add your keys
+docker compose up -d postgres
+
+cd backend
+uv venv --python 3.13 .venv
+uv pip install --python .venv/bin/python -e ".[dev]"
+.venv/bin/alembic upgrade head
+.venv/bin/uvicorn app.main:app --reload
 ```
 
-Backend docs: http://localhost:8000/docs
-Frontend:     http://localhost:3000
-Grafana:      http://localhost:3001
+In a second terminal:
 
-## Run backend only (no Docker)
+```bash
+cd frontend
+npm install
+npm run dev
+```
+
+- API docs: http://localhost:8000/docs
+- App: http://localhost:3000
+
+## Settings
+
+| Setting | Meaning |
+| --- | --- |
+| `LLM_PROVIDER` | `anthropic` or `deepseek` |
+| `LLM_MODEL` | For example `claude-sonnet-5-5` |
+| `LLM_MAX_TOKENS` | Output limit per call, including thinking. Default 16000 |
+| `ANTHROPIC_API_KEY`, `DEEPSEEK_API_KEY` | The key for the provider you chose |
+| `TAVILY_API_KEY` | Web search |
+| `DEBATER_MODELS` | Optional. A different model for some debaters, as JSON: `{"risk": "anthropic:claude-opus-5-5"}` |
+
+## Checks
+
 ```bash
 cd backend
-python -m venv .venv && source .venv/bin/activate
-pip install uv && uv pip install -e ".[dev]"
-cp ../.env.example ../.env   # fill in keys
-uvicorn app.main:app --reload
+.venv/bin/python -m pytest      # no keys needed
+.venv/bin/ruff check app tests
 ```
+
+A real decision costs roughly $0.50 on Claude Sonnet 5.5.

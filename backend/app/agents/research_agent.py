@@ -7,7 +7,7 @@ from app.agents.base import AgentResult, BaseAgent, Finding
 from app.llm import StructuredLLM
 
 Search = Callable[[str], Awaitable[dict]]
-MAX_QUERY_CHARS = 380   # Tavily rejects queries over 400 characters
+MAX_QUERY_CHARS = 380  # Tavily rejects queries over 400 characters
 
 
 class ResearchAgent(BaseAgent):
@@ -26,7 +26,12 @@ If the results do not answer the question, say what is missing and lower your co
         query = f"{task_description} {context['problem']}"[:MAX_QUERY_CHARS]
         found = await self._search(query)
         hits = found.get("results", [])
-        call = {"tool": "web_search", "query": query, "results": len(hits), "error": found.get("error")}
+        call = {
+            "tool": "web_search",
+            "query": query,
+            "results": len(hits),
+            "error": found.get("error"),
+        }
 
         if hits:
             extra = "Search results:\n" + "\n\n".join(

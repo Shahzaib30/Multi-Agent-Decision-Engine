@@ -32,7 +32,10 @@ async def test_research_still_answers_when_search_fails():
 @pytest.mark.parametrize("agent_class", [ReasoningAgent, CriticAgent])
 async def test_analysts_see_findings_from_earlier_tasks(agent_class):
     llm = FakeLLM(Finding=lambda s, u: FINDING)
-    context = {**CONTEXT, "findings": [{"agent_type": "research", "output": "Rivals launch in May."}]}
+    context = {
+        **CONTEXT,
+        "findings": [{"agent_type": "research", "output": "Rivals launch in May."}],
+    }
     result = await agent_class(llm).run("t2", "Weigh the options", context)
     assert "Rivals launch in May." in llm.prompts("Finding")[0]
     assert (result.output, result.confidence, result.tokens_used) == ("Demand is growing.", 0.8, 10)

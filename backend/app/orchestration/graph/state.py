@@ -14,6 +14,7 @@ class DecisionState(TypedDict):
     problem: str
     context: dict
     require_human_approval: bool
+    debate: bool  # False: one agent chooses from the findings, with no debate or vote
 
     # decompose
     options: list[str]
@@ -21,11 +22,11 @@ class DecisionState(TypedDict):
 
     # run_agents. A re-plan replaces the old results, so there is no append reducer.
     agent_results: list[dict]
-    risk_score: float | None    # highest score from any risk task; None if none succeeded
+    risk_score: float | None  # highest score from any risk task; None if none succeeded
 
     # consensus
     debate_transcript: list[dict]
-    vote_tally: dict            # VoteTally fields plus options, ballots and resolution
+    vote_tally: dict  # VoteTally fields plus options, ballots and resolution
     confidence_score: float
 
     # synthesize
@@ -34,7 +35,7 @@ class DecisionState(TypedDict):
 
     # human_gate
     human_approved: bool | None
-    reviewer_notes: list[str]   # one per rejection
+    reviewer_notes: list[str]  # one per rejection
 
     tokens_used: Annotated[int, operator.add]
 
@@ -44,12 +45,14 @@ def initial_state(
     problem: str,
     context: dict | None = None,
     require_human_approval: bool = False,
+    debate: bool = True,
 ) -> DecisionState:
     return DecisionState(
         trace_id=trace_id,
         problem=problem,
         context=context or {},
         require_human_approval=require_human_approval,
+        debate=debate,
         options=[],
         task_plan=[],
         agent_results=[],

@@ -14,7 +14,10 @@ class StubTavily:
 
 
 async def test_keeps_only_title_url_and_content():
-    raw = {"results": [{"title": "T", "url": "https://u", "content": "C", "score": 0.9}], "images": []}
+    raw = {
+        "results": [{"title": "T", "url": "https://u", "content": "C", "score": 0.9}],
+        "images": [],
+    }
     assert await WebSearch(StubTavily(raw))("q") == {
         "results": [{"title": "T", "url": "https://u", "content": "C"}]
     }

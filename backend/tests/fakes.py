@@ -32,7 +32,11 @@ def broken(_system: str, _user: str) -> Exception:
 
 
 async def fake_search(query: str) -> dict:
-    return {"results": [{"title": "Report", "url": "https://example.com/r", "content": "Demand is up 12%."}]}
+    return {
+        "results": [
+            {"title": "Report", "url": "https://example.com/r", "content": "Demand is up 12%."}
+        ]
+    }
 
 
 async def failing_search(query: str) -> dict:
@@ -41,4 +45,6 @@ async def failing_search(query: str) -> dict:
 
 def speaker(system: str) -> str:
     """Which agent a system prompt belongs to."""
-    return next(a for a in ("research", "reasoning", "risk", "critic") if f"the {a} agent" in system)
+    return next(
+        a for a in ("research", "reasoning", "risk", "critic") if f"the {a} agent" in system
+    )

@@ -5,8 +5,11 @@ Agents read/write their scratchpads here during a single decision run.
 """
 
 import json
+
 import redis.asyncio as redis
+
 from app.config import get_settings
+
 
 class WorkingMemory:
     def __init__(self):

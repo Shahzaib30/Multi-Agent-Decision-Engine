@@ -12,22 +12,22 @@ help:
 	@echo "  make shell     Open backend Python shell"
 
 dev:
-	docker-compose up --build
+	docker compose up --build
 
 build:
-	docker-compose build
+	docker compose build
 
 test:
-	cd backend && python -m pytest tests/ -v --tb=short
+	cd backend && .venv/bin/python -m pytest tests/ -v --tb=short
 
 lint:
-	cd backend && ruff check app/ && mypy app/
+	cd backend && .venv/bin/ruff check app tests
 
 format:
-	cd backend && ruff format app/ && ruff check --fix app/
+	cd backend && .venv/bin/ruff format app tests && .venv/bin/ruff check --fix app tests
 
 migrate:
-	cd backend && alembic upgrade head
+	cd backend && .venv/bin/alembic upgrade head
 
 shell:
-	cd backend && python -c "import asyncio; from app.main import app; print('App loaded.')"
+	cd backend && .venv/bin/python -c "import asyncio; from app.main import app; print('App loaded.')"

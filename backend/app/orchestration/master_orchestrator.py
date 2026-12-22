@@ -24,9 +24,11 @@ from app.platform.human_gate import notify_reviewers
 log = logging.getLogger(__name__)
 
 
-def build_graph(llm: StructuredLLM, search: Search) -> StateGraph:
+def build_graph(
+    llm: StructuredLLM, search: Search, voices: dict[str, StructuredLLM] | None = None
+) -> StateGraph:
     """decompose → run_agents → consensus → synthesize → (human_gate) → end"""
-    nodes = Nodes(llm, search)
+    nodes = Nodes(llm, search, voices)
     g = StateGraph(DecisionState)
     g.add_node("decompose", nodes.decompose)
     g.add_node("run_agents", nodes.run_agents)
@@ -53,8 +55,9 @@ class MasterOrchestrator:
         checkpointer: BaseCheckpointSaver,
         store: DecisionStore,
         bus: EventBus,
+        voices: dict[str, StructuredLLM] | None = None,
     ):
-        self._graph = build_graph(llm, search).compile(checkpointer=checkpointer)
+        self._graph = build_graph(llm, search, voices).compile(checkpointer=checkpointer)
         self.store = store
         self.bus = bus
         self._tasks: set[asyncio.Task] = set()
@@ -65,8 +68,11 @@ class MasterOrchestrator:
         problem: str,
         context: dict | None = None,
         require_human_approval: bool = False,
+        debate: bool = True,
     ) -> None:
-        await self._drive(trace_id, initial_state(trace_id, problem, context, require_human_approval))
+        await self._drive(
+            trace_id, initial_state(trace_id, problem, context, require_human_approval, debate)
+        )
 
     async def resume(self, trace_id: str, approved: bool, notes: str) -> None:
         """Continue a paused decision. Claim the review in the store first."""
@@ -79,7 +85,9 @@ class MasterOrchestrator:
             if snapshot.next and not snapshot.interrupts:
                 self.spawn(self._drive(trace_id, None))
             else:
-                await self.store.fail(trace_id, "The server stopped during this step. Submit it again.")
+                await self.store.fail(
+                    trace_id, "The server stopped during this step. Submit it again."
+                )
 
     def spawn(self, work: Coroutine[Any, Any, None]) -> None:
         task = asyncio.create_task(work)

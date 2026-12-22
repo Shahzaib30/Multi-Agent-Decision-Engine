@@ -1,6 +1,7 @@
 """V1 API router — aggregates all endpoint modules."""
 
 from fastapi import APIRouter
+
 from app.api.v1 import decisions, health, websocket
 
 router = APIRouter()

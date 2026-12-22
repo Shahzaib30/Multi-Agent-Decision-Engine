@@ -63,7 +63,10 @@ export function Floor({ progress }: { progress: Progress }) {
 }
 
 function previous(debate: Argument[], a: Argument): string | null {
-  const before = debate.filter((b) => b.agent_type === a.agent_type && b.round < a.round).at(-1);
+  if (a.stance === "challenge") return null;   // an assigned argument is not a change of mind
+  const before = debate
+    .filter((b) => b.agent_type === a.agent_type && b.round < a.round && b.stance !== "challenge")
+    .at(-1);
   return before && before.position !== a.position ? before.position : null;
 }
 
@@ -73,6 +76,9 @@ function Speech({ speech, movedFrom }: { speech: Argument; movedFrom: string | n
       <p>
         <Agent type={speech.agent_type} />
         {movedFrom && <span className="moved">changed from “{movedFrom}”</span>}
+        {speech.stance === "challenge" && (
+          <span className="moved">asked to argue the other side, because everyone agreed</span>
+        )}
       </p>
       {speech.acknowledged_opposing_point && (
         <p className="concession">Accepts: {speech.acknowledged_opposing_point}</p>

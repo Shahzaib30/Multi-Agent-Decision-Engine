@@ -35,7 +35,9 @@ class DecisionStore:
 
     async def unfinished_ids(self) -> list[str]:
         async with self._sessions() as db:
-            return list(await db.scalars(select(Decision.id).where(Decision.status == "processing")))
+            return list(
+                await db.scalars(select(Decision.id).where(Decision.status == "processing"))
+            )
 
     async def save(self, state: DecisionState, status: str, seconds: float) -> None:
         """Write the graph state. After a re-plan this replaces the earlier attempt's rows."""
@@ -85,7 +87,9 @@ class DecisionStore:
                     decision_id=trace_id,
                     triggered_by="; ".join(reasons),
                     # The column is NOT NULL; a missing score counts as maximum risk
-                    risk_score_at_trigger=10.0 if state["risk_score"] is None else state["risk_score"],
+                    risk_score_at_trigger=10.0
+                    if state["risk_score"] is None
+                    else state["risk_score"],
                     confidence_at_trigger=state["confidence_score"],
                     decisions_summary={"decision": state["final_decision"]},
                 )

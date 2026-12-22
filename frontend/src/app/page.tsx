@@ -28,6 +28,7 @@ export default function HomePage() {
         String(form.get("problem")).trim(),
         background ? { background } : {},
         form.get("approval") === "on",
+        form.get("quick") !== "on",
       );
       router.push(`/decisions/${trace_id}`);
     } catch (e) {
@@ -43,8 +44,8 @@ export default function HomePage() {
           <label htmlFor="problem">What do you need to decide?</label>
         </h1>
         <p className="lead">
-          Agents research it, argue about it and vote. You see every argument, and anything risky waits for
-          your approval.
+          Agents research it, argue about it and vote. You see every argument, and anything risky or
+          uncertain waits for your approval.
         </p>
         <textarea
           id="problem"
@@ -64,7 +65,11 @@ export default function HomePage() {
         <label className="check">
           <input type="checkbox" name="approval" /> Wait for my approval, even if the risk is low
         </label>
-        <button disabled={sending}>{sending ? "Starting…" : "Start the debate"}</button>
+        <label className="check">
+          <input type="checkbox" name="quick" /> Skip the debate. One agent chooses from the research, which
+          uses fewer tokens
+        </label>
+        <button disabled={sending}>{sending ? "Starting…" : "Start"}</button>
         {error && <p className="problem" role="alert">{error}</p>}
       </form>
 

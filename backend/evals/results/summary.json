@@ -1,0 +1,28 @@
+{
+ "questions": 24,
+ "vs_solo": {
+  "ours": 21,
+  "theirs": 3,
+  "tie": 0,
+  "p_value": 0.0003
+ },
+ "vs_same_evidence": {
+  "ours": 2,
+  "theirs": 13,
+  "tie": 9,
+  "p_value": 0.0074
+ },
+ "same_choice_as_debate": 21,
+ "unanimous_round_1": 21,
+ "position_changes": 0,
+ "mean_tokens": {
+  "pipeline": 128385,
+  "solo": 4350,
+  "same_evidence": 9764
+ },
+ "mean_seconds": {
+  "pipeline": 113,
+  "solo": 11,
+  "same_evidence": 9
+ }
+}

@@ -13,7 +13,7 @@ from app.api.v1.router import router as v1_router
 from app.communication.message_bus import EventBus
 from app.config import get_settings
 from app.db.session import get_engine, get_session_factory
-from app.llm import get_llm
+from app.llm import debater_llms, get_llm
 from app.orchestration.master_orchestrator import MasterOrchestrator
 from app.platform.decision_store import DecisionStore
 from app.tools.web_search import get_web_search
@@ -39,6 +39,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
             checkpointer,
             DecisionStore(get_session_factory(engine)),
             EventBus(),
+            voices=debater_llms(),
         )
         app.state.orchestrator = orchestrator
         await orchestrator.recover()

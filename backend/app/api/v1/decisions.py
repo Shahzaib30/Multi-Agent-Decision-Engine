@@ -26,6 +26,9 @@ class DecisionRequest(BaseModel):
     problem: str = Field(..., min_length=10, description="The decision problem to analyse")
     context: dict = Field(default_factory=dict, description="Optional extra context")
     require_human_approval: bool = False
+    debate: bool = Field(
+        True, description="False skips the debate and vote: one agent chooses from the findings"
+    )
 
 
 class DecisionAccepted(BaseModel):
@@ -109,7 +112,9 @@ async def create_decision(body: DecisionRequest, orchestrator: Orchestrator):
     trace_id = str(uuid.uuid4())
     await orchestrator.store.create(trace_id, body.problem, body.context)
     orchestrator.spawn(
-        orchestrator.run(trace_id, body.problem, body.context, body.require_human_approval)
+        orchestrator.run(
+            trace_id, body.problem, body.context, body.require_human_approval, body.debate
+        )
     )
     return DecisionAccepted(
         trace_id=trace_id, status="processing", message=f"Stream at /api/v1/ws/{trace_id}"
@@ -137,7 +142,9 @@ async def get_decision(trace_id: str, orchestrator: Orchestrator):
 @router.post("/{trace_id}/review", status_code=202)
 async def review_decision(trace_id: str, body: ReviewRequest, orchestrator: Orchestrator) -> dict:
     """Approve or reject a decision that is waiting for a human. The run then continues."""
-    if not await orchestrator.store.claim_review(trace_id, body.approved, body.notes, body.reviewer):
+    if not await orchestrator.store.claim_review(
+        trace_id, body.approved, body.notes, body.reviewer
+    ):
         raise HTTPException(409, "This decision is not waiting for a review")
     orchestrator.spawn(orchestrator.resume(trace_id, body.approved, body.notes))
     return {"trace_id": trace_id, "status": "processing"}

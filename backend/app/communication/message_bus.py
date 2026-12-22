@@ -12,7 +12,7 @@ from collections.abc import AsyncIterator
 from app.communication.schemas import BusEvent, EventType
 
 TERMINAL = {EventType.DECISION_STORED, EventType.ERROR}
-MAX_TRACES = 200   # how many decisions keep their event history in memory
+MAX_TRACES = 200  # how many decisions keep their event history in memory
 
 
 class EventBus:
@@ -35,7 +35,9 @@ class EventBus:
         sent = 0
         while True:
             async with self._changed:
-                await self._changed.wait_for(lambda: len(self._history.get(trace_id, [])) > sent)
+                await self._changed.wait_for(
+                    lambda sent=sent: len(self._history.get(trace_id, [])) > sent
+                )
                 pending = self._history[trace_id][sent:]
             for event in pending:
                 yield event

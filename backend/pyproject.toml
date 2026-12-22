@@ -14,6 +14,7 @@ dependencies = [
   "langgraph-checkpoint-postgres>=2.0.0",
   "langchain>=0.3.0",
   "langchain-deepseek>=0.1.0",
+  "langchain-anthropic>=1.0.0",
 
   # Database (psycopg 3 serves the async app, Alembic and the LangGraph checkpointer)
   "sqlalchemy[asyncio]>=2.0.0",
@@ -40,8 +41,6 @@ dev = [
   "ruff>=0.6.0",
   "mypy>=1.11.0",
 ]
-# Swap LLM_PROVIDER=anthropic once you have a key
-anthropic = ["langchain-anthropic>=0.2.0"]
 # Not wired in yet: later phases (memory tiers, Redis bus, sandbox, observability)
 later = [
   "chromadb>=0.5.0",
@@ -62,6 +61,7 @@ target-version = "py312"
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "N", "UP", "B", "SIM"]
+ignore = ["E501"]   # ruff format wraps code; the long lines left are prompt text
 
 [tool.mypy]
 python_version = "3.12"

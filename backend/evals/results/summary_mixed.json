@@ -1,0 +1,41 @@
+{
+ "questions": 24,
+ "vs_solo": {
+  "ours": 21,
+  "theirs": 2,
+  "tie": 1,
+  "p_value": 0.0001
+ },
+ "vs_same_evidence": {
+  "ours": 9,
+  "theirs": 5,
+  "tie": 10,
+  "p_value": 0.424
+ },
+ "same_choice_as_debate": 22,
+ "unanimous_round_1": 19,
+ "position_changes": 4,
+ "mean_tokens": {
+  "pipeline": 93533,
+  "solo": 4350,
+  "same_evidence": 9764
+ },
+ "mean_seconds": {
+  "pipeline": 32,
+  "solo": 11,
+  "same_evidence": 9
+ },
+ "vs_one_model_debate": {
+  "ours": 4,
+  "theirs": 5,
+  "tie": 15,
+  "p_value": 1.0
+ },
+ "one_model": {
+  "unanimous_round_1": 21,
+  "position_changes": 0,
+  "mean_debate_seconds": null
+ },
+ "different_winner_from_one_model_debate": 1,
+ "escalated": 1
+}

@@ -1,27 +1,39 @@
-# MADE Architecture
+# MADE architecture
 
-See the main README for the high-level overview.
-This file documents implementation decisions and trade-offs.
+The README gives the overview. This file records the main design decisions and why they were made.
 
-## Why LangGraph over CrewAI
-- Native state machine with checkpointing (survive crashes, resume mid-run)
-- Conditional edges enable the Human Gate integration naturally
-- LangSmith provides LLM-specific observability out of the box
-- Full control over the consensus and debate protocol (not possible in CrewAI)
+## LangGraph for the workflow
 
-## Agent Communication
-Agents communicate via the Redis Pub/Sub MessageBus, not directly.
-This keeps the system loosely coupled — adding a new agent type
-requires zero changes to existing agents.
+- The decision is a fixed sequence of steps: plan, run agents, debate and vote, write, review, store. LangGraph models that directly.
+- Each step is checkpointed in Postgres. If the server stops mid-decision, the decision continues from its last finished step after a restart. This was tested by killing the server during a debate.
+- The human review uses LangGraph's `interrupt`. The decision pauses with no process waiting, and continues when the review arrives.
 
-## Memory Architecture
-Three tiers are intentional:
-- Working Memory (Redis) → ephemeral, fast, in-session only
-- Episodic Memory (ChromaDB) → semantic search across past decisions
-- Semantic Memory (ChromaDB, separate collection) → curated knowledge base
+## One model wrapper
 
-## Consensus Design
-The debate protocol is the most novel part of the system.
-The "forced acknowledgment" rule (agents must acknowledge the strongest opposing point)
-is inspired by Constitutional AI debate research and prevents agents from
-talking past each other.
+All model calls go through `app/llm.py`. It asks for JSON that matches a schema, validates the reply, and retries once with the validation error. It fails immediately, without a retry, when the model ran out of output tokens or declined to answer, because asking again would give the same result.
+
+The output limit includes the model's thinking. With the limit at 8,192 tokens, one analysis task spent the whole limit on thinking and returned nothing. The default is now 16,000.
+
+## Agents do not talk to each other directly
+
+An agent receives the question, the options and the findings of the tasks it depends on. Tasks with no dependency on each other run in parallel. A failed task is recorded and the decision continues without it.
+
+## Consensus
+
+- Debate positions and votes are limited to the planned options by the reply schema, so an agent cannot invent a new option mid-debate.
+- A rebuttal must contain the strongest opposing point. The schema rejects a rebuttal without one.
+- If round 1 is unanimous, the Critic is assigned to argue the best alternative in round 2. The speech is marked as assigned (`stance: "challenge"`) and does not change the Critic's recorded position or vote.
+- The debate is optional per decision. Without it, the reasoning agent chooses an option from the findings and the result is marked `no_debate`. Measurements showed the debate did not improve answers, so it is a choice, not a fixed cost.
+- Votes are ranked. Points are weighted by each agent's stated confidence. A lead under 15% triggers one tiebreak round. If it is still close, the decision goes to a person.
+
+## Live progress
+
+Progress events are kept in memory per decision and sent over a WebSocket. A client that connects late receives the history first. After a restart the history is gone, so the page loads the stored decision from the database instead.
+
+## Storage
+
+Postgres holds decisions, agent results, debate rounds and human reviews. Tests use a SQLite file per test.
+
+## Planned, not built
+
+Redis, ChromaDB, Prometheus and Grafana are in `docker-compose.yml` under the `later` profile. Nothing uses them yet. They are for memory of past decisions and for monitoring.
