@@ -56,6 +56,28 @@ class DecisionStore:
             "seconds": round(sum(r[4] for r in found), 2),
         }
 
+    async def with_outcomes(self, limit: int = 300) -> list[dict]:
+        """Finished decisions whose real outcome was recorded, newest first. Memory reads these."""
+        async with self._sessions() as db:
+            rows = await db.execute(
+                select(
+                    Decision.id,
+                    Decision.problem,
+                    Decision.final_decision,
+                    Decision.real_world_outcome,
+                )
+                .where(
+                    Decision.status == "completed",
+                    Decision.real_world_outcome.is_not(None),
+                    Decision.final_decision.is_not(None),
+                )
+                .order_by(Decision.created_at.desc())
+                .limit(limit)
+            )
+            return [
+                {"id": i, "problem": p, "decision": d, "outcome": o} for i, p, d, o in rows.all()
+            ]
+
     async def unfinished_ids(self) -> list[str]:
         async with self._sessions() as db:
             return list(
@@ -74,6 +96,8 @@ class DecisionStore:
             d.vote_tally = state["vote_tally"]
             d.final_decision = state["final_decision"]
             d.reasoning_chain = state["reasoning_chain"]
+            d.lessons = state.get("lessons") or []
+            d.sources = state.get("sources") or []
             d.confidence_score = state["confidence_score"]
             d.risk_score = state["risk_score"]
             d.human_approved = state["human_approved"]

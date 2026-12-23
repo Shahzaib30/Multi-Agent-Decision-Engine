@@ -1,7 +1,9 @@
 "use client";
 
+import Link from "next/link";
 import { useParams } from "next/navigation";
 import { type FormEvent, useState } from "react";
+import { Cited, SourceList, usedSources } from "@/components/Cited";
 import { Agent, Floor } from "@/components/Floor";
 import { api } from "@/lib/api";
 import { STATUS_LABEL } from "@/lib/status";
@@ -14,6 +16,8 @@ export default function DecisionPage() {
 
   if (!decision) return <p role="status">{error ?? "Loading…"}</p>;
   const settled = decision.status !== "processing";
+  const sources = usedSources(decision.sources, [decision.final_decision ?? "", ...decision.reasoning_chain]);
+  const lessons = decision.lessons ?? [];
 
   return (
     <>
@@ -31,8 +35,25 @@ export default function DecisionPage() {
       {settled && decision.final_decision && (
         <section className="verdict">
           <h2>{decision.status === "completed" ? "Decision" : "Proposed decision"}</h2>
-          <p className="prose">{decision.final_decision}</p>
+          <p className="prose"><Cited text={decision.final_decision} sources={sources} /></p>
+          <SourceList sources={sources} />
           {decision.status === "awaiting_human" && <ReviewForm decision={decision} onReview={review} />}
+        </section>
+      )}
+
+      {lessons.length > 0 && (
+        <section>
+          <h2>Learned from past decisions</h2>
+          <ul className="lessons">
+            {lessons.map((l) => (
+              <li key={l.decision_id}>
+                <p>{l.lesson}</p>
+                <p className="from">
+                  From <Link href={`/decisions/${l.decision_id}`}>{l.problem}</Link> What happened: {l.outcome}
+                </p>
+              </li>
+            ))}
+          </ul>
         </section>
       )}
 
@@ -59,7 +80,7 @@ export default function DecisionPage() {
                 </summary>
                 {result && result !== "running" && (
                   <>
-                    <p className="prose">{result.error ?? result.output}</p>
+                    <p className="prose">{result.error ?? <Cited text={result.output} sources={sources} />}</p>
                     <ul>
                       {result.sources.filter((s) => /^https?:/.test(s)).map((s) => (
                         <li key={s}><a href={s} target="_blank" rel="noreferrer">{new URL(s).hostname}</a></li>
@@ -76,7 +97,7 @@ export default function DecisionPage() {
       {settled && decision.reasoning_chain.length > 0 && (
         <section>
           <h2>How it got there</h2>
-          <ol className="chain">{decision.reasoning_chain.map((step, i) => <li key={i}>{step}</li>)}</ol>
+          <ol className="chain">{decision.reasoning_chain.map((step, i) => <li key={i}><Cited text={step} sources={sources} /></li>)}</ol>
         </section>
       )}
 
@@ -162,7 +183,7 @@ function Outcome({ decision, onSaved }: { decision: DecisionDetail; onSaved: () 
         <p className="prose">{decision.real_world_outcome}</p>
       ) : (
         <form onSubmit={save}>
-          <label htmlFor="outcome">Come back once you know how it turned out.</label>
+          <label htmlFor="outcome">Come back once you know how it turned out. Your answer is used when a similar question comes up later.</label>
           <textarea id="outcome" name="outcome" rows={2} required />
           <button>Save outcome</button>
         </form>

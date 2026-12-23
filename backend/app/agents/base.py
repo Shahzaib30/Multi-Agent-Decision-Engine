@@ -16,6 +16,8 @@ class AgentResult(BaseModel):
     confidence: float  # 0.0 – 1.0
     risk_score: float | None = None  # 0 – 10, set by the risk agent only
     sources: list[str] = []
+    # research only: number, url, title, reliability (high, medium, low or None if unused), why
+    source_details: list[dict] = []
     reasoning_steps: list[str] = []
     tool_calls: list[dict] = []
     tokens_used: int = 0
@@ -78,8 +80,14 @@ class BaseAgent(ABC):
         ]
         if context.get("background"):
             prompt.append(f"Background: {context['background']}")
+        if context.get("lessons"):
+            prompt.append("Lessons from similar past decisions:\n" + context["lessons"])
         if context.get("findings"):
-            prompt.append("Findings from earlier tasks:\n" + format_findings(context["findings"]))
+            prompt.append(
+                "Findings from earlier tasks. Numbers in square brackets such as [3] point to "
+                "sources; keep them next to any fact you repeat:\n"
+                + format_findings(context["findings"])
+            )
         if extra:
             prompt.append(extra)
         prompt.append(f"Your task: {task_description}")

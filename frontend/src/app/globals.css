@@ -59,6 +59,22 @@ button.quiet:hover { background: var(--bench-tint); }
 .verdict { background: var(--sheet); border-left: 6px solid var(--bench); padding: 1.4rem 1.5rem; margin-top: 1.5rem; }
 .prose { white-space: pre-wrap; max-width: 70ch; overflow-wrap: anywhere; }
 .verdict .prose { font-size: 1.1rem; }
+.cite { font-size: 0.72em; line-height: 0; margin-left: 0.1em; }
+.cite a { padding: 0 0.12em; font-weight: 700; text-decoration: none; }
+.cite a + a::before { content: ", "; color: var(--soft); }
+.cite a:hover { text-decoration: underline; }
+.sources { margin-top: 1.4rem; padding-top: 1.1rem; border-top: 1px solid var(--line); max-width: 70ch; }
+.sources h3 { margin-bottom: 0.5rem; }
+.sources ol { margin: 0; padding-left: 1.7rem; }
+.sources li { margin-bottom: 0.45rem; overflow-wrap: anywhere; scroll-margin-top: 1rem; }
+.sources li:target { background: var(--bench-tint); outline: 4px solid var(--bench-tint); }
+.sources .host { color: var(--soft); }
+.grade { display: block; font-size: 0.92rem; color: var(--soft); }
+.grade.high { color: var(--bench); }
+.grade.low { color: var(--alert); }
+.lessons { list-style: none; margin: 0; padding: 0; max-width: 70ch; }
+.lessons li { background: var(--sheet); border-left: 6px solid var(--critic); padding: 0.9rem 1.1rem; margin-bottom: 4px; }
+.lessons .from { color: var(--soft); margin: 0; font-size: 0.95rem; }
 .review { margin-top: 1.4rem; padding-top: 1.2rem; border-top: 1px solid var(--line); }
 .review h3 { margin-bottom: 0.3rem; }
 .chain { max-width: 70ch; padding-left: 1.4rem; }

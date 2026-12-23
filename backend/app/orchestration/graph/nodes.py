@@ -15,9 +15,11 @@ from app.communication.schemas import EventType
 from app.consensus.debate_protocol import DebateArgument, Emit
 from app.consensus.engine import ConsensusEngine
 from app.llm import StructuredLLM
+from app.orchestration.citations import SourceList, clean_citations, format_sources
 from app.orchestration.graph.edges import gate_reasons
 from app.orchestration.graph.state import DecisionState
 from app.orchestration.task_decomposer import SubTask, TaskDecomposer, execution_waves
+from app.platform.memory import LoadPast, Memory, format_lessons
 
 
 def _emitter() -> Emit:
@@ -37,7 +39,9 @@ class Nodes:
         search: Search,
         voices: dict[str, StructuredLLM] | None = None,
         private_research: bool = False,
+        past: LoadPast | None = None,
     ):
+        self._memory = Memory(llm, past) if past else None
         self._decomposer = TaskDecomposer(llm)
         self._consensus = ConsensusEngine(
             llm, voices=voices, research=search if private_research else None
@@ -50,9 +54,22 @@ class Nodes:
             "critic": CriticAgent(llm),
         }
 
+    async def recall(self, state: DecisionState) -> dict:
+        """problem → lessons from similar past decisions whose outcome is known"""
+        if self._memory is None:
+            return {"lessons": []}
+        lessons, tokens = await self._memory.recall(state["problem"])
+        if lessons:
+            _emitter()(EventType.LESSONS_RECALLED, None, {"lessons": lessons})
+        return {"lessons": lessons, "tokens_used": tokens}
+
     async def decompose(self, state: DecisionState) -> dict:
         """problem + context → options and task_plan"""
         context = dict(state["context"])
+        if _lessons(state):
+            context["lessons_from_similar_past_decisions"] = [
+                f"{x['outcome']} Lesson: {x['lesson']}" for x in _lessons(state)
+            ]
         if state["reviewer_notes"]:
             context["reviewer_rejected_last_decision_because"] = state["reviewer_notes"][-1]
         result = await self._decomposer.decompose(state["problem"], context)
@@ -68,6 +85,7 @@ class Nodes:
         """task_plan → agent_results. Tasks that do not depend on each other run concurrently."""
         emit = _emitter()
         done: dict[str, AgentResult] = {}
+        sources = SourceList()
 
         async def run_task(task: SubTask) -> None:
             emit(
@@ -79,9 +97,11 @@ class Nodes:
                 "problem": state["problem"],
                 "options": state["options"],
                 "background": state["context"],
+                "lessons": format_lessons(_lessons(state)),
                 "findings": [done[dep].model_dump() for dep in task.depends_on],
             }
             result = await self._agents[task.type].run(task.task_id, task.description, context)
+            result = sources.add(result)  # one numbering for the whole decision
             emit(EventType.AGENT_COMPLETED, task.type, result.model_dump())
             wave_results[task.task_id] = result
 
@@ -97,6 +117,7 @@ class Nodes:
         risk_scores = [r.risk_score for r in results if r.risk_score is not None]
         return {
             "agent_results": [r.model_dump() for r in results],
+            "sources": sources.items,
             "risk_score": max(risk_scores, default=None),
             "tokens_used": sum(r.tokens_used for r in results),
         }
@@ -132,12 +153,20 @@ class Nodes:
     async def synthesize(self, state: DecisionState) -> dict:
         """winning option + evidence → the written decision"""
         debate = "\n".join(DebateArgument(**a).as_line() for a in state["debate_transcript"])
+        listed = state.get("sources") or []  # absent in runs checkpointed before sources existed
         result = await self._synthesizer.write(
-            _brief(state), state["vote_tally"]["winner"], _successful(state), debate
+            _brief(state),
+            state["vote_tally"]["winner"],
+            _successful(state),
+            debate,
+            format_sources(listed),
         )
+        valid = {s["number"] for s in listed}
         return {
-            "final_decision": result.value.decision,
-            "reasoning_chain": result.value.reasoning_chain,
+            "final_decision": clean_citations(result.value.decision, valid),
+            "reasoning_chain": [
+                clean_citations(step, valid) for step in result.value.reasoning_chain
+            ],
             "tokens_used": result.tokens,
         }
 
@@ -155,7 +184,15 @@ class Nodes:
 def _brief(state: DecisionState) -> str:
     """The problem with the background the person gave, for prompts after the research stage."""
     background = "; ".join(str(v) for v in state["context"].values() if v)
-    return state["problem"] + (f"\nBackground: {background}" if background else "")
+    brief = state["problem"] + (f"\nBackground: {background}" if background else "")
+    if _lessons(state):
+        brief += "\nLessons from similar past decisions:\n" + format_lessons(_lessons(state))
+    return brief
+
+
+def _lessons(state: DecisionState) -> list[dict]:
+    # Decisions checkpointed before memory existed have no "lessons" key
+    return state.get("lessons") or []
 
 
 def _successful(state: DecisionState) -> list[AgentResult]:

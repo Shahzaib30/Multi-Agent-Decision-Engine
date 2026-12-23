@@ -1,27 +1,47 @@
 # MADE — Multi-Agent Decision Engine
 
-Ask a hard question, such as "Should we raise our price from $12 to $18?". AI agents research it, argue about it and vote. You get a written recommendation, and you can read every argument behind it. Risky or uncertain decisions wait for a person to approve them.
+Ask a hard question, such as "Should we raise our price from $12 to $18?". AI agents research it on the web, weigh the options and write a recommendation. Every fact in it carries a numbered link to its source, and each source is rated for how far it can be trusted. Risky or uncertain decisions wait for a person to approve them.
+
+Tell it later how the decision turned out, and it uses that the next time a similar question comes up.
+
+![A finished decision with numbered citations](docs/images/decision.png)
+
+I also measured whether making the agents debate improves the answer. On 48 questions it did not. The numbers are [below](#does-the-debate-help-measured), and the debate is now optional.
 
 ## How a decision is made
 
 ```
 Your question
+  -> Memory: lessons from similar past decisions whose outcome is known
   -> Plan: 2 to 4 options and a list of tasks
   -> Agents work on the tasks, in parallel where they can
-  -> Debate: 2 rounds
-  -> Vote (one extra round if it is too close)
-  -> Written decision
+  -> Debate and vote (optional)
+  -> Written decision, with citations
   -> Human review, only if needed
   -> Saved in Postgres
 ```
 
 | Agent | Job |
 | --- | --- |
-| Research | Searches the web (Tavily) and reports facts with sources |
+| Research | Writes its own search queries, reads the results and reports facts with numbered, rated sources |
 | Reasoning | Compares the options on their merits |
 | Risk | Finds what could go wrong and scores the risk from 0 to 10 |
 | Critic | Looks for gaps and weak assumptions |
 | Synthesizer | Writes the final decision after the vote |
+
+### Sources you can check
+
+- **Several searches per task.** The research agent writes two or three queries for each task, covering different angles, and merges the results.
+- **Every source is rated.** High means primary data, official statistics or peer-reviewed work. Medium means established news and independent analysis. Low means vendor marketing, forums and undated pages.
+- **Facts carry their source.** Text cites sources as numbers, and the numbers stay attached as the fact passes from agent to agent. One list covers the whole decision.
+- **No dead citations.** A number that does not match a real source is removed before the decision is saved.
+- **Weak evidence is said out loud.** The final text is told to prefer strong sources and to say when a key fact rests on a weak one.
+
+### Memory
+
+After a decision you can record what happened in real life. When a new question comes in, the app looks for past questions that share its topic words, then one model call keeps only those whose outcome teaches something for the new question and writes the lesson. The lessons go to the planner, the agents and the final text, and the decision page shows them with a link to the decision they came from.
+
+Only decisions with a recorded outcome are used, so the memory starts empty and grows with use. Matching is by shared words, not meaning, so a similar question phrased very differently can be missed.
 
 ### The debate
 
@@ -36,6 +56,7 @@ Your question
 - the risk score is 8 or higher, or the risk analysis failed
 - confidence is below 60%
 - the vote is still too close after the tiebreak
+- the research found no web sources
 - you asked to approve it yourself
 
 If you reject a decision, the agents plan again using your notes, once.
@@ -104,6 +125,8 @@ Across 48 questions and five experiments:
 - **How the final answer is written matters.** Clear writing instructions moved the judged result more than any change to the debate.
 - **Debating did not improve the answer** in any form tried: one model, three models, or each debater with its own evidence. A single agent with the same evidence and the same writing instructions does as well for a fraction of the tokens.
 - **What the debate gives** is a readable record of the case against the decision, which is why it is kept as an option and not as a fixed cost.
+
+Memory and the numbered sources were built after these experiments, in response to them: the effort went into research, because that is where the quality came from. They have not been measured the same way yet. In one real run the final text carried 7 citations to 8 rated sources, 6 of which the research agent itself rated weak, and the text said so.
 
 One real decision without the debate used 55,319 tokens, against 137,005 and 153,298 for the same question with it. It was not faster (112 seconds), because the research takes most of the time. That is a single run.
 
@@ -208,8 +231,8 @@ backend/app/
   llm.py            Model wrapper: validated JSON out, one retry
   agents/           The five agents
   consensus/        Debate, voting, tiebreak
-  orchestration/    Planning, the LangGraph graph, the orchestrator
-  platform/         Storage and review notifications
+  orchestration/    Planning, the LangGraph graph, the orchestrator, citations
+  platform/         Storage, memory of past decisions, review notifications
   usage.py          Token counts per model, and prices
   communication/    Live progress events
   api/v1/           Endpoints
@@ -220,7 +243,8 @@ frontend/src/       Pages and the debate view
 ## Not built yet
 
 - A form of debate that improves the answer. Three were measured and none did
-- Memory of past decisions
+- A measurement of what memory and citations add. They work, but their effect on answer quality is not measured
+- Memory that matches by meaning. It matches by shared words
 - Separate accounts. There is one shared password, so reviews are not tied to a person
 - Dashboards and alerts. The metrics endpoint exists; Prometheus and Grafana are in `docker-compose.yml` but not set up
 

@@ -27,15 +27,15 @@ async def test_a_low_risk_confident_decision_runs_to_the_end():
     assert state["risk_score"] == 3.0
     assert [r["task_id"] for r in state["agent_results"]] == ["t1", "t2", "t3"]
     assert state["human_approved"] is None
-    # plan + 3 tasks + 3 arguments + 3 rebuttals + 3 ballots + synthesis, 10 tokens each
-    assert state["tokens_used"] == 140
+    # plan + search queries + 3 tasks + 3 arguments + 3 rebuttals + 3 ballots + synthesis, 10 each
+    assert state["tokens_used"] == 150
 
 
 async def test_later_tasks_receive_the_output_of_their_dependencies():
     llm = scripted_llm()
     await compiled(llm).ainvoke(start(), CONFIG)
     assert "Findings from earlier tasks" in llm.prompts("RiskFinding")[0]
-    assert "Findings from earlier tasks" not in llm.prompts("Finding")[0]
+    assert "Findings from earlier tasks" not in llm.prompts("ResearchFinding")[0]
 
 
 @pytest.mark.parametrize(
@@ -83,7 +83,7 @@ async def test_search_being_down_does_not_stop_the_decision():
 
 
 async def test_the_run_fails_when_every_agent_fails():
-    llm = scripted_llm(Finding=broken, RiskFinding=broken)
+    llm = scripted_llm(Finding=broken, RiskFinding=broken, ResearchFinding=broken)
     with pytest.raises(RuntimeError, match="Every agent failed"):
         await compiled(llm).ainvoke(start(), CONFIG)
 

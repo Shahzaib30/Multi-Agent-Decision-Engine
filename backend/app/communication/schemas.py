@@ -6,6 +6,7 @@ from pydantic import BaseModel
 
 
 class EventType(StrEnum):
+    LESSONS_RECALLED = "lessons_recalled"
     PLAN_READY = "plan_ready"
     AGENT_STARTED = "agent_started"
     AGENT_TOOL_CALL = "agent_tool_call"

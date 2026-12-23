@@ -31,6 +31,10 @@ class Decision(Base):
     risk_score: Mapped[float | None] = mapped_column(Float, nullable=True)
     human_approved: Mapped[bool | None] = mapped_column(Boolean, nullable=True)
     reasoning_chain: Mapped[dict] = mapped_column(JSON, default=list)
+    # from similar past decisions: decision_id, problem, outcome, lesson
+    lessons: Mapped[list[dict] | None] = mapped_column(JSON, nullable=True)
+    # numbered sources the text cites: number, url, title, reliability, why
+    sources: Mapped[list[dict] | None] = mapped_column(JSON, nullable=True)
     total_tokens_used: Mapped[int | None] = mapped_column(Integer, nullable=True)
     total_duration_seconds: Mapped[float | None] = mapped_column(Float, nullable=True)
     # per model: {"input_tokens": n, "output_tokens": n}

@@ -18,12 +18,16 @@ class DecisionState(TypedDict):
     require_human_approval: bool
     debate: bool  # False: one agent chooses from the findings, with no debate or vote
 
+    # recall: lessons from similar past decisions with a recorded outcome
+    lessons: list[dict]
+
     # decompose
     options: list[str]
     task_plan: list[dict]
 
     # run_agents. A re-plan replaces the old results, so there is no append reducer.
     agent_results: list[dict]
+    sources: list[dict]  # one numbered list for the decision; text cites it as [3]
     risk_score: float | None  # highest score from any risk task; None if none succeeded
 
     # consensus
@@ -56,9 +60,11 @@ def initial_state(
         context=context or {},
         require_human_approval=require_human_approval,
         debate=debate,
+        lessons=[],
         options=[],
         task_plan=[],
         agent_results=[],
+        sources=[],
         risk_score=None,
         debate_transcript=[],
         vote_tally={},

@@ -215,9 +215,19 @@ A decision can skip the debate and vote. One agent then chooses from the finding
 - [x] A metrics endpoint for Prometheus.
 - [x] The whole app runs in Docker. Checked in Chrome: sign-in, a real decision, cost shown, sign-out.
 
+### Phase 7: memory and trustworthy research (23 December 2026)
+
+- [x] Memory of past decisions. A new question gets lessons from similar past decisions whose real outcome was recorded. Matching is by shared words, then one model call judges relevance.
+- [x] The research agent writes two or three search queries per task and merges the results.
+- [x] Every source is rated high, medium or low, with a reason.
+- [x] Facts carry numbered citations from the research through to the final text. Citations that point to no source are removed.
+- [x] A decision whose research found no web sources waits for a person.
+- [x] Checked in Chrome with a real decision: 7 citations, 8 rated sources, one lesson from an earlier decision. Cost $0.26.
+
+Not measured: whether memory or citations improve answer quality.
+
 ### Not built
 
-- [ ] Memory of past decisions (Chroma)
 - [ ] Separate accounts for each person
 - [ ] Dashboards and alerts on top of the metrics
 
@@ -228,8 +238,9 @@ A decision can skip the debate and vote. One agent then chooses from the finding
 
 ## 6. Next steps
 
-1. Memory of past decisions, so a new question can use the recorded outcomes of similar old ones.
-2. Put it on a server.
+1. Publish: README, then a LinkedIn post.
+2. Put it on a server with a live demo.
+3. Score decisions against questions with known answers.
 
 ## 7. How to run it
 

@@ -25,8 +25,15 @@ def scripted_llm(risk_score: float = 3.0, confidence: float = 0.9, **overrides) 
         "acknowledged_opposing_point": "Cost",
     }
     handlers = {
+        "Lessons": lambda s, u: {"lessons": []},
         "DecisionPlan": lambda s, u: PLAN,
         "Finding": lambda s, u: finding,
+        "SearchQueries": lambda s, u: {"queries": ["market demand"]},
+        "ResearchFinding": lambda s, u: {
+            **finding,
+            "output": "Demand is up [1].",
+            "source_notes": [{"number": 1, "reliability": "high", "why": "Official figures"}],
+        },
         "RiskFinding": lambda s, u: {**finding, "risk_score": risk_score},
         "Argument": lambda s, u: speech,
         "Rebuttal": lambda s, u: speech,

@@ -22,6 +22,7 @@ from app.orchestration.graph.nodes import Nodes
 from app.orchestration.graph.state import DecisionState, initial_state
 from app.platform.decision_store import DecisionStore
 from app.platform.human_gate import notify_reviewers
+from app.platform.memory import LoadPast
 from app.usage import metering
 
 log = logging.getLogger(__name__)
@@ -44,17 +45,20 @@ def build_graph(
     search: Search,
     voices: dict[str, StructuredLLM] | None = None,
     private_research: bool = False,
+    past: LoadPast | None = None,
 ) -> StateGraph:
-    """decompose → run_agents → consensus → synthesize → (human_gate) → end"""
-    nodes = Nodes(llm, search, voices, private_research)
+    """recall → decompose → run_agents → consensus → synthesize → (human_gate) → end"""
+    nodes = Nodes(llm, search, voices, private_research, past)
     g = StateGraph(DecisionState)
+    g.add_node("recall", metered(nodes.recall))
     g.add_node("decompose", metered(nodes.decompose))
     g.add_node("run_agents", metered(nodes.run_agents))
     g.add_node("consensus", metered(nodes.consensus))
     g.add_node("synthesize", metered(nodes.synthesize))
     g.add_node("human_gate", nodes.human_gate)
 
-    g.add_edge(START, "decompose")
+    g.add_edge(START, "recall")
+    g.add_edge("recall", "decompose")
     g.add_edge("decompose", "run_agents")
     g.add_edge("run_agents", "consensus")
     g.add_edge("consensus", "synthesize")
@@ -78,7 +82,7 @@ class MasterOrchestrator:
         review_timeout_seconds: int = 86400,
     ):
         self._review_timeout = review_timeout_seconds
-        graph = build_graph(llm, search, voices, private_research)
+        graph = build_graph(llm, search, voices, private_research, lambda: store.with_outcomes())
         self._graph = graph.compile(checkpointer=checkpointer)
         self.store = store
         self.bus = bus

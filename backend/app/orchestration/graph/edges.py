@@ -25,6 +25,10 @@ def gate_reasons(state: DecisionState) -> list[str]:
         reasons.append(
             f"Confidence {state['confidence_score']} is below {settings.human_gate_confidence_floor}"
         )
+    if "sources" in state and not state["sources"]:  # the key is absent in older checkpoints
+        reasons.append(
+            "No web sources were found, so the research rests on the model's general knowledge"
+        )
     if state["vote_tally"]["resolution"] == Resolution.ESCALATED:
         reasons.append("The vote stayed too close to call after a tiebreak round")
     return reasons

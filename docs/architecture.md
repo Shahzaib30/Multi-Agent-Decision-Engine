@@ -37,6 +37,16 @@ Progress events are kept in memory per decision and sent over a WebSocket. A cli
 
 Postgres holds decisions, agent results, debate rounds and human reviews. Tests use a SQLite file per test.
 
+## Memory
+
+The first graph node, `recall`, looks for lessons before any planning happens. Past decisions with a recorded outcome are ranked by the topic words they share with the new problem, which costs nothing. If any pass, one model call keeps those whose outcome is relevant and writes a lesson for each. The lessons are stored in the graph state and added to the prompts of the planner, every agent, the debate and the synthesizer. Loading or model errors return no lessons, so memory can never fail a decision.
+
+Word overlap was chosen over embeddings because the Anthropic API has no embedding model, and a second provider and a vector database were not worth adding for the few dozen decisions a single user records. The model call does the real relevance judgment.
+
+## Citations
+
+Each research task numbers its own search results from 1 and cites them in its text. When the task finishes, `SourceList` gives every URL one number for the whole decision and rewrites the citations in that task's text, before any later task reads it. Later agents are told to keep the numbers next to the facts they repeat. After the synthesizer writes the decision, citations of numbers that are not in the list are removed. The list, with each source's reliability rating, is saved with the decision.
+
 ## Access, limits and cost
 
 One shared password protects the app (`ACCESS_PASSWORD`). Signing in sets an HttpOnly cookie that holds an expiry time and an HMAC signature made with `SECRET_KEY`, so the server keeps no session table. The decisions API and the WebSocket both check it. Rate limits are sliding windows kept in memory, per client address.

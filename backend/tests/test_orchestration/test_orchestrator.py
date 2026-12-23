@@ -19,7 +19,7 @@ async def test_a_finished_decision_is_stored_with_its_full_trail(store):
     await orchestrator(store, scripted_llm()).run("d1", "Launch now?")
     d = await store.get("d1")
     assert (d.status, d.final_decision, d.risk_score) == ("completed", "Launch in Q3.", 3.0)
-    assert d.total_tokens_used == 140
+    assert d.total_tokens_used == 150
     assert len(d.debate_transcript) == 6
     assert [t.status for t in d.task_executions] == ["completed"] * 3
     assert d.agent_results[0].sources == ["https://example.com/r"]

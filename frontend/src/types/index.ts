@@ -53,6 +53,21 @@ export interface VoteTally {
   resolution: "decisive" | "tiebreak_round" | "escalated" | "no_debate";
 }
 
+export interface Source {
+  number: number;
+  url: string;
+  title: string;
+  reliability: "high" | "medium" | "low" | null;   // null: found but not used
+  why: string | null;
+}
+
+export interface Lesson {
+  decision_id: string;
+  problem: string;
+  outcome: string;
+  lesson: string;
+}
+
 export interface Review {
   triggered_by: string;
   outcome: "approved" | "rejected" | "expired" | null;
@@ -68,6 +83,8 @@ export interface DecisionDetail extends DecisionSummary {
   vote_tally: VoteTally | Record<string, never>;
   final_decision: string | null;
   reasoning_chain: string[];
+  sources: Source[] | null;   // null for decisions made before sources were numbered
+  lessons: Lesson[] | null;
   human_gate_reviews: Review[];
   total_tokens_used: number | null;
   token_usage: Record<string, { input_tokens: number; output_tokens: number }> | null;

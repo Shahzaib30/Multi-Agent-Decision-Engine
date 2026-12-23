@@ -88,6 +88,8 @@ class DecisionDetail(DecisionSummary):
     vote_tally: dict
     final_decision: str | None
     reasoning_chain: list[str]
+    sources: list[dict] | None  # numbered; the decision text cites them as [3]
+    lessons: list[dict] | None  # from similar past decisions; None for decisions made before memory
     human_approved: bool | None
     human_gate_reviews: list[ReviewOut]
     total_tokens_used: int | None

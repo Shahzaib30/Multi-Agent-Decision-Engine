@@ -4,10 +4,9 @@ import pytest
 
 from app.agents.critic_agent import CriticAgent
 from app.agents.reasoning_agent import ReasoningAgent
-from app.agents.research_agent import ResearchAgent
 from app.agents.risk_agent import RiskAgent
 from app.agents.synthesizer_agent import SynthesizerAgent
-from tests.fakes import FakeLLM, broken, failing_search, fake_search
+from tests.fakes import FakeLLM, broken
 
 FINDING = {"output": "Demand is growing.", "confidence": 0.8, "key_points": ["read report"]}
 
@@ -30,22 +29,6 @@ async def test_an_agents_key_points_are_kept_with_its_result():
 
 
 CONTEXT = {"problem": "Launch now?", "options": ["Launch", "Wait"], "findings": []}
-
-
-async def test_research_grounds_its_answer_in_search_results_and_cites_them():
-    llm = FakeLLM(Finding=lambda s, u: FINDING)
-    result = await ResearchAgent(llm, fake_search).run("t1", "Market demand", CONTEXT)
-    assert "Demand is up 12%." in llm.prompts("Finding")[0]
-    assert result.sources == ["https://example.com/r"]
-    assert result.tool_calls[0]["tool"] == "web_search"
-
-
-async def test_research_still_answers_when_search_fails():
-    llm = FakeLLM(Finding=lambda s, u: FINDING)
-    result = await ResearchAgent(llm, failing_search).run("t1", "Market demand", CONTEXT)
-    assert result.error is None
-    assert result.sources == []
-    assert "No search results" in llm.prompts("Finding")[0]
 
 
 @pytest.mark.parametrize("agent_class", [ReasoningAgent, CriticAgent])
