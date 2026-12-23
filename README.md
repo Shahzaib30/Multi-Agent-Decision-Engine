@@ -240,13 +240,13 @@ backend/evals/      The comparison of the pipeline against a single agent
 frontend/src/       Pages and the debate view
 ```
 
-## Not built yet
+## Roadmap
 
-- A form of debate that improves the answer. Three were measured and none did
-- A measurement of what memory and citations add. They work, but their effect on answer quality is not measured
-- Memory that matches by meaning. It matches by shared words
-- Separate accounts. There is one shared password, so reviews are not tied to a person
-- Dashboards and alerts. The metrics endpoint exists; Prometheus and Grafana are in `docker-compose.yml` but not set up
+- A hosted demo with saved example decisions
+- Scoring decisions against questions with known answers, to measure what memory and citations add
+- Memory that matches questions by meaning as well as by shared words
+- A separate account for each reviewer
+- Grafana dashboards on top of the metrics endpoint
 
 ## License
 
